@@ -1,0 +1,30 @@
+# Environment & secrets (NEVER commit)
+.env
+.env.local
+.env.*.local
+*.db
+*.sqlite3
+
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Builds & caches
+.expo/
+dist/
+build/
+android/
+ios/
+*.apk
+*.aab
+*.ipa
+.next/
+coverage/
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db

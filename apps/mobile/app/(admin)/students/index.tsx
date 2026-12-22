@@ -1,0 +1,129 @@
+import React, { useState } from "react";
+import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { router } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronRight, Plus, Search } from "lucide-react-native";
+import { getInitials } from "@coachingos/shared-utils";
+import { api } from "@/services/api";
+import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
+import { colors, radii, spacing } from "@/theme/tokens";
+
+const STATUS_FILTERS = ["all", "active", "inactive", "suspended"] as const;
+
+export default function AdminStudentsScreen() {
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>("all");
+
+  const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
+    queryKey: ["students", search.trim(), statusFilter],
+    queryFn: () =>
+      api.listStudents({
+        search: search.trim() || undefined,
+        status: statusFilter,
+      }),
+  });
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <View style={styles.top}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.title}>Students</Text>
+            <Text style={styles.sub}>{data ? `${data.length} student(s) shown` : "Directory & profiles"}</Text>
+          </View>
+          <TouchableOpacity style={styles.addBtn} onPress={() => router.push("/(admin)/students/new")}>
+            <Plus size={18} color={colors.white} />
+            <Text style={styles.addText}>Add</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.searchBox}>
+          <Search size={18} color={colors.textMuted} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search name, admission no., grade…"
+            placeholderTextColor={colors.textMuted}
+            value={search}
+            onChangeText={setSearch}
+          />
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {STATUS_FILTERS.map((st) => {
+            const active = st === statusFilter;
+            return (
+              <TouchableOpacity
+                key={st}
+                style={[styles.filterPill, active && styles.filterPillActive]}
+                onPress={() => setStatusFilter(st)}
+              >
+                <Text style={[styles.filterText, active && { color: colors.white }]}>
+                  {st.charAt(0).toUpperCase() + st.slice(1)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+      >
+        {isLoading ? (
+          <>
+            <SkeletonBox height={76} />
+            <SkeletonBox height={76} />
+            <SkeletonBox height={76} />
+          </>
+        ) : isError ? (
+          <ErrorState message={(error as Error).message} onRetry={refetch} />
+        ) : !data || data.length === 0 ? (
+          <EmptyState title="No students found" subtitle="Try clearing your search filter or enroll a new student." />
+        ) : (
+          data.map((st) => (
+            <TouchableOpacity key={st.id} activeOpacity={0.82} onPress={() => router.push(`/(admin)/students/${st.id}`)}>
+              <Card style={styles.studentCard}>
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>{getInitials(st.full_name)}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name}>{st.full_name}</Text>
+                  <Text style={styles.meta}>{st.admission_number} · {st.grade_name}</Text>
+                  <Text style={styles.batch}>{st.batch_name}</Text>
+                </View>
+                <View style={{ alignItems: "flex-end", gap: 6 }}>
+                  <Badge label={st.status} tone={st.status === "active" ? "green" : st.status === "suspended" ? "red" : "slate"} />
+                  <ChevronRight size={16} color={colors.textMuted} />
+                </View>
+              </Card>
+            </TouchableOpacity>
+          ))
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  top: { padding: spacing.lg, paddingBottom: 8, gap: 12 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  title: { fontSize: 22, fontWeight: "800", color: colors.textPrimary },
+  sub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  addBtn: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radii.full },
+  addText: { color: colors.white, fontSize: 13, fontWeight: "700" },
+  searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, height: 46, paddingHorizontal: 12 },
+  searchInput: { flex: 1, fontSize: 14, color: colors.textPrimary },
+  filterRow: { gap: 8 },
+  filterPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: radii.full, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  filterPillActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  filterText: { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
+  scroll: { padding: spacing.lg, paddingTop: 8, gap: 10, paddingBottom: 32 },
+  studentCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontSize: 14, fontWeight: "800", color: colors.primary },
+  name: { fontSize: 15, fontWeight: "800", color: colors.textPrimary },
+  meta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  batch: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+});

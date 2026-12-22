@@ -1,0 +1,119 @@
+import React, { useState } from "react";
+import { Alert, Linking, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Phone, Plus } from "lucide-react-native";
+import { formatPhoneDisplay } from "@coachingos/shared-utils";
+import { api } from "@/services/api";
+import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
+import { colors, radii, spacing } from "@/theme/tokens";
+
+export default function StudentLeaveAndContactScreen() {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+  const [fromDate, setFromDate] = useState(today);
+  const [toDate, setToDate] = useState(today);
+  const [reason, setReason] = useState("");
+
+  const { data: cfg } = useQuery({ queryKey: ["app-config"], queryFn: api.getAppConfig });
+  const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({ queryKey: ["my-leaves"], queryFn: api.listMyLeaves });
+
+  const submitMut = useMutation({
+    mutationFn: api.createLeaveRequest,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["my-leaves"] });
+      setOpen(false);
+      setReason("");
+      Alert.alert("Leave Submitted", "Your leave request has been sent.");
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
+
+  const supportPhone = cfg?.support_phone ?? "+919820000000";
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+      >
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.title}>Leave & Support</Text>
+            <Text style={styles.sub}>Request leave or contact administration</Text>
+          </View>
+          <TouchableOpacity style={styles.addBtn} onPress={() => setOpen(true)}>
+            <Plus size={16} color={colors.white} />
+            <Text style={styles.addText}>Request</Text>
+          </TouchableOpacity>
+        </View>
+
+        <Card style={styles.supportCard}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.supTitle}>Ashwin Coaching Center Office</Text>
+            <Text style={styles.supPhone}>{formatPhoneDisplay(supportPhone)}</Text>
+          </View>
+          <TouchableOpacity style={styles.callBtn} onPress={() => Linking.openURL(`tel:${supportPhone}`)}>
+            <Phone size={16} color={colors.white} />
+            <Text style={styles.callText}>Call</Text>
+          </TouchableOpacity>
+        </Card>
+
+        <Text style={styles.secTitle}>My Leave Requests</Text>
+        {isLoading ? (
+          <SkeletonBox height={90} />
+        ) : isError ? (
+          <ErrorState message={(error as Error).message} onRetry={refetch} />
+        ) : !data || data.length === 0 ? (
+          <EmptyState title="No leave requests" subtitle="Tap Request to submit a leave application." />
+        ) : (
+          data.map((lr) => (
+            <Card key={lr.id} style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <Text style={styles.dates}>{lr.from_date} → {lr.to_date}</Text>
+                <Badge label={lr.status} tone={lr.status === "approved" ? "green" : lr.status === "rejected" ? "red" : "amber"} />
+              </View>
+              <Text style={styles.reason}>{lr.reason}</Text>
+            </Card>
+          ))
+        )}
+      </ScrollView>
+
+      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <View style={styles.backdrop}>
+          <Card style={{ gap: 12 }}>
+            <Text style={styles.modalTitle}>Request Leave</Text>
+            <TextInput style={styles.input} value={fromDate} onChangeText={setFromDate} placeholder="From (YYYY-MM-DD)" placeholderTextColor={colors.textMuted} />
+            <TextInput style={styles.input} value={toDate} onChangeText={setToDate} placeholder="To (YYYY-MM-DD)" placeholderTextColor={colors.textMuted} />
+            <TextInput style={[styles.input, { height: 84, textAlignVertical: "top", paddingTop: 10 }]} value={reason} onChangeText={setReason} multiline placeholder="Reason…" placeholderTextColor={colors.textMuted} />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
+              <PrimaryButton title="Submit" loading={submitMut.isPending} onPress={() => submitMut.mutate({ from_date: fromDate, to_date: toDate, reason })} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  scroll: { padding: spacing.lg, gap: 12, paddingBottom: 32 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  title: { fontSize: 22, fontWeight: "800", color: colors.textPrimary },
+  sub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  addBtn: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radii.full },
+  addText: { color: colors.white, fontSize: 13, fontWeight: "700" },
+  supportCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.primaryLight, borderColor: "#BFDBFE" },
+  supTitle: { fontSize: 14, fontWeight: "800", color: colors.primary },
+  supPhone: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  callBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radii.full },
+  callText: { color: colors.white, fontSize: 13, fontWeight: "700" },
+  secTitle: { fontSize: 15, fontWeight: "800", color: colors.textPrimary, marginTop: 4 },
+  dates: { fontSize: 14, fontWeight: "800", color: colors.textPrimary },
+  reason: { fontSize: 13, color: colors.textSecondary },
+  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.55)", justifyContent: "center", padding: 20 },
+  modalTitle: { fontSize: 18, fontWeight: "800", color: colors.textPrimary },
+  input: { height: 46, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 12, color: colors.textPrimary },
+});

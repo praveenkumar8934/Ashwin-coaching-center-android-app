@@ -1,0 +1,140 @@
+import React, { useState } from "react";
+import { Alert, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { router } from "expo-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, CloudOff, CloudUpload, Layers, Trash2 } from "lucide-react-native";
+import { api } from "@/services/api";
+import { listPendingAttendanceDrafts, removePendingAttendanceDraft } from "@/services/storage/sqlite";
+import { syncPendingAttendanceDrafts } from "@/services/sync/attendanceSync";
+import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
+import { colors, radii, spacing } from "@/theme/tokens";
+
+export default function TeacherAttendanceHubScreen() {
+  const qc = useQueryClient();
+  const [syncing, setSyncing] = useState(false);
+
+  const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
+    queryKey: ["dashboard", "teacher"],
+    queryFn: api.getTeacherDashboard,
+  });
+
+  const { data: drafts, refetch: refetchDrafts } = useQuery({
+    queryKey: ["pending-attendance-drafts"],
+    queryFn: listPendingAttendanceDrafts,
+  });
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      const res = await syncPendingAttendanceDrafts();
+      await refetchDrafts();
+      void qc.invalidateQueries({ queryKey: ["dashboard", "teacher"] });
+      Alert.alert(
+        "Sync Complete",
+        `Synced: ${res.synced} · Conflicts: ${res.conflicts} · Failed: ${res.failed}`
+      );
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  // Deduplicate batches across multiple subjects
+  const uniqueBatches = Array.from(
+    new Map((data?.assigned_batches ?? []).map((b) => [b.id, b])).values()
+  );
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => {
+              void refetch();
+              void refetchDrafts();
+            }}
+            tintColor={colors.primary}
+          />
+        }
+      >
+        <Text style={styles.title}>Attendance Register</Text>
+        <Text style={styles.sub}>Select an assigned batch for 1-tap attendance marking</Text>
+
+        {drafts && drafts.length > 0 ? (
+          <Card style={styles.offlineCard}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <CloudOff size={18} color="#92400E" />
+              <Text style={styles.offlineTitle}>{drafts.length} Offline Draft(s) Queued</Text>
+            </View>
+            {drafts.map((d) => (
+              <View key={d.id} style={styles.draftRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.draftName}>{d.batch_name || d.batch_id}</Text>
+                  <Text style={styles.draftSub}>
+                    {d.attendance_date} · {d.status.toUpperCase()}
+                    {d.last_error ? ` — ${d.last_error}` : ""}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={async () => {
+                    await removePendingAttendanceDraft(d.id);
+                    void refetchDrafts();
+                  }}
+                >
+                  <Trash2 size={16} color={colors.error} />
+                </TouchableOpacity>
+              </View>
+            ))}
+            <PrimaryButton title={syncing ? "Syncing…" : "Sync Pending Attendance"} loading={syncing} onPress={handleSync} />
+          </Card>
+        ) : (
+          <View style={styles.syncedBanner}>
+            <CloudUpload size={16} color={colors.success} />
+            <Text style={styles.syncedText}>All attendance records synced with Neon</Text>
+          </View>
+        )}
+
+        {isLoading ? (
+          <SkeletonBox height={120} />
+        ) : isError ? (
+          <ErrorState message={(error as Error).message} onRetry={refetch} />
+        ) : uniqueBatches.length === 0 ? (
+          <EmptyState title="No assigned batches" subtitle="Ask an Admin to assign batches to your profile." />
+        ) : (
+          uniqueBatches.map((b) => (
+            <TouchableOpacity key={b.id} activeOpacity={0.82} onPress={() => router.push(`/(teacher)/attendance/${b.id}`)}>
+              <Card style={styles.batchCard}>
+                <View style={styles.iconBox}><Layers size={20} color={colors.primary} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.batchName}>{b.name}</Text>
+                  <Text style={styles.batchSub}>{b.grade_name} · {b.student_count} active students</Text>
+                </View>
+                <Badge label="Mark" tone="blue" />
+                <ChevronRight size={18} color={colors.textMuted} style={{ marginLeft: 6 }} />
+              </Card>
+            </TouchableOpacity>
+          ))
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  scroll: { padding: spacing.lg, gap: 12, paddingBottom: 32 },
+  title: { fontSize: 22, fontWeight: "800", color: colors.textPrimary },
+  sub: { fontSize: 13, color: colors.textSecondary },
+  syncedBanner: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.successLight, padding: 10, borderRadius: radii.md },
+  syncedText: { fontSize: 12, fontWeight: "700", color: "#166534" },
+  offlineCard: { backgroundColor: colors.accentLight, borderColor: "#FCD34D", gap: 10 },
+  offlineTitle: { fontSize: 14, fontWeight: "800", color: "#92400E" },
+  draftRow: { flexDirection: "row", alignItems: "center", paddingVertical: 6, borderTopWidth: 1, borderTopColor: "rgba(146,64,14,0.15)" },
+  draftName: { fontSize: 13, fontWeight: "700", color: colors.textPrimary },
+  draftSub: { fontSize: 11, color: "#92400E", marginTop: 2 },
+  batchCard: { flexDirection: "row", alignItems: "center", gap: 12 },
+  iconBox: { width: 42, height: 42, borderRadius: 12, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
+  batchName: { fontSize: 15, fontWeight: "800", color: colors.textPrimary },
+  batchSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+});

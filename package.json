@@ -1,0 +1,15 @@
+{
+  "name": "ashwin-coaching-os",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "mobile:start": "npm --workspace @coachingos/mobile run start",
+    "mobile:typecheck": "npm --workspace @coachingos/mobile run typecheck",
+    "mobile:test": "npm --workspace @coachingos/mobile run test",
+    "generate:api-types": "npx openapi-typescript packages/api-client/openapi.json -o packages/api-client/src/generated/schema.d.ts"
+  }
+}

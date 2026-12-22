@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import uuid
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.core.config import get_settings
+from app.core.database import Base, SessionLocal, engine
+from app.core.exceptions import AppError
+from app.core.responses import err
+from app.routers import admin, auth, dashboard, fees, health, notifications, profile, student_parent, teacher
+from app.seed import bootstrap_neon
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        bootstrap_neon(db)
+    finally:
+        db.close()
+    yield
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(
+        title="Ashwin Coaching Center — CoachingOS API",
+        version="0.1.0",
+        description="Canonical /api/v1 backend backed by Neon PostgreSQL 16 with Mobile OTP Auth & Razorpay-ready billing.",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def add_request_id_and_headers(request: Request, call_next):
+        req_id = request.headers.get("X-Request-ID") or f"req_{uuid.uuid4().hex[:18]}"
+        request.state.request_id = req_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = req_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.exception_handler(AppError)
+    async def app_err_handler(request: Request, exc: AppError):
+        return JSONResponse(status_code=exc.status_code, content=err(exc.code, exc.message, request, exc.details))
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_err_handler(request: Request, exc: RequestValidationError):
+        details = [
+            {
+                "field": ".".join(str(p) for p in e.get("loc", []) if p != "body"),
+                "code": e.get("type", "invalid"),
+                "message": e.get("msg", "Invalid value"),
+            }
+            for e in exc.errors()
+        ]
+        return JSONResponse(status_code=422, content=err("VALIDATION_ERROR", "Please check the input fields.", request, details))
+
+    @app.exception_handler(HTTPException)
+    async def http_err_handler(request: Request, exc: HTTPException):
+        return JSONResponse(status_code=exc.status_code, content=err("HTTP_ERROR", str(exc.detail), request))
+
+    @app.exception_handler(Exception)
+    async def generic_err_handler(request: Request, _exc: Exception):
+        return JSONResponse(status_code=500, content=err("INTERNAL_SERVER_ERROR", "An unexpected server error occurred.", request))
+
+    app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(profile.router)
+    app.include_router(notifications.router)
+    app.include_router(dashboard.router)
+    app.include_router(admin.router)
+    app.include_router(teacher.router)
+    app.include_router(student_parent.router)
+    app.include_router(fees.router)
+    return app
+
+
+app = create_app()

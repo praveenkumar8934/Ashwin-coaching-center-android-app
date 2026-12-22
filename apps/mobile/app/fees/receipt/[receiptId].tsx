@@ -1,0 +1,104 @@
+import React from "react";
+import { SafeAreaView, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, CheckCircle2, Share2 } from "lucide-react-native";
+import { formatDateIST, formatINR } from "@coachingos/shared-utils";
+import { api } from "@/services/api";
+import { Badge, Card, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
+import { colors, radii, spacing } from "@/theme/tokens";
+
+export default function DigitalReceiptScreen() {
+  const { receiptId } = useLocalSearchParams<{ receiptId: string }>();
+
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["receipt", receiptId],
+    enabled: Boolean(receiptId),
+    queryFn: () => api.getReceiptDetail(receiptId),
+  });
+
+  const handleShare = async () => {
+    if (!data) return;
+    const s = data.snapshot;
+    await Share.share({
+      message: `${s.institute_name}\nOfficial Fee Receipt: ${data.receipt_number}\nStudent: ${s.student_name} (${s.admission_number})\nPeriod: ${s.period_label}\nAmount Paid: ${formatINR(data.amount_paise)}\nMode: ${data.payment_mode.toUpperCase()}\nDate: ${formatDateIST(data.issued_at)}`,
+    });
+  };
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <ArrowLeft size={20} color={colors.primary} />
+          </TouchableOpacity>
+          <Text style={styles.title}>Digital Receipt</Text>
+          {data ? (
+            <TouchableOpacity onPress={handleShare} style={styles.shareBtn}>
+              <Share2 size={18} color={colors.primary} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {isLoading ? (
+          <SkeletonBox height={260} />
+        ) : isError ? (
+          <ErrorState message={(error as Error).message} onRetry={refetch} />
+        ) : data ? (
+          <Card style={styles.receiptCard}>
+            <View style={styles.banner}>
+              <CheckCircle2 size={28} color={colors.success} />
+              <Text style={styles.instName}>{data.snapshot.institute_name}</Text>
+              <Text style={styles.rcpNo}>{data.receipt_number}</Text>
+              <Badge label="PAID & VERIFIED" tone="green" />
+            </View>
+
+            <View style={styles.amtBox}>
+              <Text style={styles.amtLabel}>Amount Paid</Text>
+              <Text style={styles.amtVal}>{formatINR(data.amount_paise)}</Text>
+            </View>
+
+            <View style={styles.details}>
+              {[
+                ["Student", data.snapshot.student_name],
+                ["Admission No.", data.snapshot.admission_number],
+                ["Batch", data.snapshot.batch_name],
+                ["Invoice", `${data.snapshot.invoice_number} (${data.snapshot.period_label})`],
+                ["Payment Mode", data.payment_mode.toUpperCase()],
+                ["Reference", data.snapshot.payment_reference],
+                ["Issued On", formatDateIST(data.issued_at)],
+              ].map(([k, v]) => (
+                <View key={k} style={styles.dRow}>
+                  <Text style={styles.dKey}>{k}</Text>
+                  <Text style={styles.dVal}>{v}</Text>
+                </View>
+              ))}
+            </View>
+
+            <PrimaryButton title="Share Receipt" onPress={handleShare} style={{ marginTop: 12 }} />
+          </Card>
+        ) : null}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  scroll: { padding: spacing.lg, gap: 12, paddingBottom: 32 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10 },
+  backBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  title: { flex: 1, fontSize: 19, fontWeight: "800", color: colors.textPrimary },
+  shareBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
+  receiptCard: { padding: 20, gap: 14 },
+  banner: { alignItems: "center", gap: 6, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
+  instName: { fontSize: 17, fontWeight: "800", color: colors.primary, textAlign: "center" },
+  rcpNo: { fontSize: 13, fontWeight: "700", color: colors.secondary },
+  amtBox: { alignItems: "center", backgroundColor: colors.successLight, padding: 14, borderRadius: radii.md },
+  amtLabel: { fontSize: 12, fontWeight: "700", color: "#166534" },
+  amtVal: { fontSize: 28, fontWeight: "800", color: "#166534", marginTop: 2 },
+  details: { gap: 10 },
+  dRow: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
+  dKey: { fontSize: 12, fontWeight: "600", color: colors.textSecondary },
+  dVal: { fontSize: 13, fontWeight: "700", color: colors.textPrimary, textAlign: "right", flex: 1 },
+});

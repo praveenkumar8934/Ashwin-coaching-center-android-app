@@ -1,0 +1,78 @@
+import React, { useEffect } from "react";
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import * as Notifications from "expo-notifications";
+import { router } from "expo-router";
+import { api } from "@/services/api";
+import { getRefreshToken, getSavedLocale } from "@/services/storage/secure-store";
+import { useAuthStore } from "@/store/authStore";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 30_000,
+    },
+  },
+});
+
+export default function RootLayout() {
+  const setHydrated = useAuthStore((s) => s.setHydrated);
+  const setLocale = useAuthStore((s) => s.setLocale);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const savedLocale = await getSavedLocale();
+        if (mounted) setLocale(savedLocale);
+
+        const refresh = await getRefreshToken();
+        if (refresh) {
+          await api.refreshSession();
+        }
+      } catch {
+        // Silent — user stays unauthenticated
+      } finally {
+        if (mounted) setHydrated(true);
+      }
+    })();
+
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data as { student_id?: string };
+      if (data?.student_id) {
+        useAuthStore.getState().setActiveChildId(data.student_id);
+      }
+      router.push("/notifications");
+    });
+
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, [setHydrated, setLocale]);
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <StatusBar style="auto" />
+          <Stack screenOptions={{ headerShown: false }} />
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}

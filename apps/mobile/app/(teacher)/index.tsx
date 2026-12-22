@@ -1,0 +1,128 @@
+import React from "react";
+import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { router } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
+import { BookOpen, ChevronRight, Clock, FileCheck, Layers } from "lucide-react-native";
+import { formatTimeShort } from "@coachingos/shared-utils";
+import { api } from "@/services/api";
+import { listPendingAttendanceDrafts } from "@/services/storage/sqlite";
+import { useT } from "@/hooks/useT";
+import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
+import { colors, radii, spacing } from "@/theme/tokens";
+
+export default function TeacherDashboardScreen() {
+  const t = useT();
+  const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
+    queryKey: ["dashboard", "teacher"],
+    queryFn: api.getTeacherDashboard,
+  });
+
+  const { data: drafts } = useQuery({
+    queryKey: ["pending-attendance-drafts"],
+    queryFn: listPendingAttendanceDrafts,
+  });
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+      >
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.greeting}>{data ? data.teacher_name : t("welcome")}</Text>
+            <Text style={styles.sub}>{data ? `${data.employee_code} · Assigned Batches Only` : "Faculty Portal"}</Text>
+          </View>
+          {drafts && drafts.length > 0 ? (
+            <TouchableOpacity style={styles.syncChip} onPress={() => router.push("/(teacher)/attendance")}>
+              <Text style={styles.syncChipText}>{drafts.length} Pending Sync</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {isLoading ? (
+          <>
+            <SkeletonBox height={96} />
+            <SkeletonBox height={160} />
+          </>
+        ) : isError ? (
+          <ErrorState message={(error as Error).message} onRetry={refetch} />
+        ) : data ? (
+          <>
+            <View style={styles.grid}>
+              <KpiTile label={t("assignedBatches")} value={String(data.assigned_batches.length)} icon={<Layers size={16} color={colors.primary} />} tone="navy" />
+              <KpiTile label={t("pendingReviews")} value={String(data.pending_homework_reviews)} icon={<FileCheck size={16} color={colors.accent} />} tone="amber" />
+            </View>
+
+            <View style={styles.sectionRow}>
+              <Text style={styles.sectionTitle}>{t("todaySchedule")}</Text>
+              <Text style={styles.hintText}>Tap class to mark attendance</Text>
+            </View>
+            <Card>
+              {data.today_schedule.length === 0 ? (
+                <EmptyState title="No classes today" subtitle="Enjoy your day or check your assigned batches." />
+              ) : (
+                data.today_schedule.map((slot, idx) => (
+                  <TouchableOpacity
+                    key={slot.id}
+                    style={[styles.row, idx > 0 && styles.rowBorder]}
+                    onPress={() => router.push(`/(teacher)/attendance/${slot.batch_id}`)}
+                  >
+                    <View style={styles.timeCol}>
+                      <Clock size={14} color={colors.secondary} />
+                      <Text style={styles.timeText}>{formatTimeShort(slot.start_time)}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rowTitle}>{slot.subject_name}</Text>
+                      <Text style={styles.rowSub}>{slot.batch_name} · {slot.room_name}</Text>
+                    </View>
+                    <Badge label={slot.attendance_marked ? "Marked" : "Mark"} tone={slot.attendance_marked ? "green" : "amber"} />
+                  </TouchableOpacity>
+                ))
+              )}
+            </Card>
+
+            <Text style={styles.sectionTitle}>{t("assignedBatches")}</Text>
+            <Card>
+              {data.assigned_batches.map((b, idx) => (
+                <TouchableOpacity
+                  key={`${b.id}-${b.subject_name}`}
+                  style={[styles.row, idx > 0 && styles.rowBorder]}
+                  onPress={() => router.push(`/(teacher)/attendance/${b.id}`)}
+                >
+                  <BookOpen size={18} color={colors.primary} style={{ marginRight: 10 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle}>{b.name}</Text>
+                    <Text style={styles.rowSub}>{b.grade_name} · {b.subject_name}</Text>
+                  </View>
+                  <Badge label={`${b.student_count} students`} tone="blue" />
+                  <ChevronRight size={16} color={colors.textMuted} style={{ marginLeft: 6 }} />
+                </TouchableOpacity>
+              ))}
+            </Card>
+          </>
+        ) : null}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: 32 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  greeting: { fontSize: 20, fontWeight: "800", color: colors.textPrimary },
+  sub: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  syncChip: { backgroundColor: colors.accentLight, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.full },
+  syncChipText: { fontSize: 11, fontWeight: "800", color: "#92400E" },
+  grid: { flexDirection: "row", gap: spacing.md },
+  sectionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6 },
+  sectionTitle: { fontSize: 16, fontWeight: "800", color: colors.textPrimary },
+  hintText: { fontSize: 11, fontWeight: "600", color: colors.secondary },
+  row: { flexDirection: "row", alignItems: "center", paddingVertical: 11 },
+  rowBorder: { borderTopWidth: 1, borderTopColor: colors.border },
+  timeCol: { width: 78, flexDirection: "row", alignItems: "center", gap: 4 },
+  timeText: { fontSize: 12, fontWeight: "700", color: colors.secondary },
+  rowTitle: { fontSize: 14, fontWeight: "700", color: colors.textPrimary },
+  rowSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+});
