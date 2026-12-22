@@ -10,13 +10,13 @@ services:
 
     envVars:
       - key: APP_ENV
-        value: production
+        value: development
 
       - key: APP_NAME
         value: Ashwin Coaching Center
 
       - key: SEED_DEV_DATA
-        value: "false"
+        value: "true"
 
       - key: DATABASE_URL
         sync: false
