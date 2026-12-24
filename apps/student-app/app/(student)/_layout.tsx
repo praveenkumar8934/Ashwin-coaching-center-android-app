@@ -7,14 +7,20 @@ export default function StudentTabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        animation: "shift",
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
           borderTopColor: colors.border,
           backgroundColor: colors.surface,
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 4,
+          height: 66,
+          paddingBottom: 9,
+          paddingTop: 5,
+          elevation: 8,
+          shadowColor: "#0F172A",
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 0.06,
+          shadowRadius: 8,
         },
         tabBarLabelStyle: { fontSize: 11, fontWeight: "700" },
       }}

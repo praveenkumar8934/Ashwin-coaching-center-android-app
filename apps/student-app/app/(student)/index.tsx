@@ -18,6 +18,7 @@ import { formatINR, formatTimeShort } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { useT } from "@/hooks/useT";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
+import { AnimatedProgressBar, FadeInSlide, PulseDot, ScalePressable } from "@/components/ui/Motion";
 import { NotificationBell } from "@/components/NotificationBell";
 import { colors, radii, spacing } from "@/theme/tokens";
 
@@ -48,30 +49,31 @@ export default function StudentDashboardScreen() {
 
         {/* Rich Student Feature Launcher */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.toolsRow}>
-          <TouchableOpacity style={[styles.toolCard, { backgroundColor: colors.primary }]} onPress={() => router.push("/student-tools/homework")}>
-            <BookOpen size={18} color={colors.white} />
-            <Text style={[styles.toolLabel, { color: colors.white }]}>Homework</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push("/student-tools/materials")}>
-            <FileText size={18} color={colors.secondary} />
-            <Text style={styles.toolLabel}>Materials</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push("/student-tools/quizzes")}>
-            <Sparkles size={18} color="#D97706" />
-            <Text style={styles.toolLabel}>Quizzes</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push("/student-tools/doubts")}>
-            <HelpCircle size={18} color={colors.primary} />
-            <Text style={styles.toolLabel}>Ask Doubt</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push("/student-tools/id-card")}>
-            <IdCard size={18} color={colors.primary} />
-            <Text style={styles.toolLabel}>ID Card</Text>
-          </TouchableOpacity>
+          {[
+            { label: "Homework", route: "/student-tools/homework", Icon: BookOpen, primary: true, fg: colors.white },
+            { label: "Materials", route: "/student-tools/materials", Icon: FileText, primary: false, fg: colors.secondary },
+            { label: "Quizzes", route: "/student-tools/quizzes", Icon: Sparkles, primary: false, fg: "#D97706" },
+            { label: "Ask Doubt", route: "/student-tools/doubts", Icon: HelpCircle, primary: false, fg: colors.primary },
+            { label: "ID Card", route: "/student-tools/id-card", Icon: IdCard, primary: false, fg: colors.primary },
+          ].map((tool, idx) => {
+            const TIcon = tool.Icon;
+            return (
+              <FadeInSlide key={tool.route} index={idx} direction="right">
+                <ScalePressable
+                  style={[styles.toolCard, tool.primary && { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                  onPress={() => router.push(tool.route as never)}
+                >
+                  <TIcon size={18} color={tool.fg} />
+                  <Text style={[styles.toolLabel, tool.primary && { color: colors.white }]}>{tool.label}</Text>
+                </ScalePressable>
+              </FadeInSlide>
+            );
+          })}
         </ScrollView>
 
         {isLoading ? (
           <>
+            <SkeletonBox height={116} />
             <SkeletonBox height={96} />
             <SkeletonBox height={140} />
           </>
@@ -79,57 +81,83 @@ export default function StudentDashboardScreen() {
           <ErrorState message={(error as Error).message} onRetry={refetch} />
         ) : data ? (
           <>
-            <View style={styles.grid}>
-              <KpiTile label={t("attendancePct")} value={`${data.attendance_pct}%`} icon={<CalendarCheck size={16} color={colors.success} />} tone="green" />
-              <TouchableOpacity style={{ flex: 1 }} activeOpacity={0.82} onPress={() => router.push("/student-tools/homework")}>
-                <KpiTile label={t("pendingHomework")} value={String(data.pending_homework_count)} hint="Tap to submit" icon={<BookOpen size={16} color={colors.accent} />} tone="amber" />
-              </TouchableOpacity>
-            </View>
-            <View style={styles.grid}>
-              <KpiTile label={t("upcomingExams")} value={String(data.upcoming_exams_count)} icon={<Award size={16} color={colors.secondary} />} tone="blue" />
-              <TouchableOpacity style={{ flex: 1 }} activeOpacity={0.82} onPress={() => router.push(`/fees/student/${data.student_id}`)}>
-                <KpiTile label={t("pendingFees")} value={formatINR(data.pending_fee_paise)} hint="Tap to pay / receipts" icon={<CreditCard size={16} color={data.pending_fee_paise > 0 ? colors.error : colors.success} />} tone={data.pending_fee_paise > 0 ? "red" : "green"} />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.sectionTitle}>{t("todaySchedule")}</Text>
-            <Card>
-              {data.today_schedule.length === 0 ? (
-                <EmptyState title="No classes scheduled today" subtitle="Check Academics for your full weekly timetable." />
-              ) : (
-                data.today_schedule.map((slot, idx) => (
-                  <View key={slot.id} style={[styles.row, idx > 0 && styles.rowBorder]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{slot.subject_name}</Text>
-                      <Text style={styles.rowSub}>{slot.teacher_name} · {slot.room_name}</Text>
-                    </View>
-                    <Badge label={formatTimeShort(slot.start_time)} tone="blue" />
+            <FadeInSlide index={0}>
+              <View style={styles.heroBanner}>
+                <View style={styles.heroTop}>
+                  <View style={styles.livePill}>
+                    <PulseDot color="#4ADE80" size={7} />
+                    <Text style={styles.livePillText}>ACTIVE TERM</Text>
                   </View>
-                ))
-              )}
-            </Card>
+                  <Text style={styles.heroAdm}>{data.admission_number}</Text>
+                </View>
+                <Text style={styles.heroTitle}>{data.batch_name}</Text>
+                <View style={styles.heroProgressRow}>
+                  <Text style={styles.heroProgressLabel}>Attendance Progress</Text>
+                  <Text style={styles.heroProgressPct}>{data.attendance_pct}%</Text>
+                </View>
+                <AnimatedProgressBar percent={data.attendance_pct} fillColor="#FBBF24" />
+              </View>
+            </FadeInSlide>
 
-            <Text style={styles.sectionTitle}>{t("recentResults")}</Text>
-            <Card>
-              {data.recent_results.length === 0 ? (
-                <EmptyState title="No published results yet" subtitle="Scores appear here once exams are published." />
-              ) : (
-                data.recent_results.map((r, idx) => (
-                  <View key={`${r.exam_title}-${r.subject_name}`} style={[styles.row, idx > 0 && styles.rowBorder]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{r.exam_title}</Text>
-                      <Text style={styles.rowSub}>{r.subject_name}</Text>
+            <FadeInSlide index={1}>
+              <View style={styles.grid}>
+                <KpiTile label={t("attendancePct")} value={`${data.attendance_pct}%`} icon={<CalendarCheck size={16} color={colors.success} />} tone="green" />
+                <ScalePressable style={{ flex: 1 }} onPress={() => router.push("/student-tools/homework")}>
+                  <KpiTile label={t("pendingHomework")} value={String(data.pending_homework_count)} hint="Tap to submit" icon={<BookOpen size={16} color={colors.accent} />} tone="amber" />
+                </ScalePressable>
+              </View>
+            </FadeInSlide>
+            <FadeInSlide index={2}>
+              <View style={styles.grid}>
+                <KpiTile label={t("upcomingExams")} value={String(data.upcoming_exams_count)} icon={<Award size={16} color={colors.secondary} />} tone="blue" />
+                <ScalePressable style={{ flex: 1 }} onPress={() => router.push(`/fees/student/${data.student_id}`)}>
+                  <KpiTile label={t("pendingFees")} value={formatINR(data.pending_fee_paise)} hint="Tap to pay / receipts" icon={<CreditCard size={16} color={data.pending_fee_paise > 0 ? colors.error : colors.success} />} tone={data.pending_fee_paise > 0 ? "red" : "green"} />
+                </ScalePressable>
+              </View>
+            </FadeInSlide>
+
+            <FadeInSlide index={3}>
+              <Text style={styles.sectionTitle}>{t("todaySchedule")}</Text>
+              <Card style={{ marginTop: 8 }}>
+                {data.today_schedule.length === 0 ? (
+                  <EmptyState title="No classes scheduled today" subtitle="Check Academics for your full weekly timetable." />
+                ) : (
+                  data.today_schedule.map((slot, idx) => (
+                    <View key={slot.id} style={[styles.row, idx > 0 && styles.rowBorder]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowTitle}>{slot.subject_name}</Text>
+                        <Text style={styles.rowSub}>{slot.teacher_name} · {slot.room_name}</Text>
+                      </View>
+                      <Badge label={formatTimeShort(slot.start_time)} tone="blue" />
                     </View>
-                    <Badge label={r.is_absent ? "Absent" : `${r.marks_obtained}/${r.max_marks}`} tone={r.is_absent ? "red" : "green"} />
-                  </View>
-                ))
-              )}
-            </Card>
+                  ))
+                )}
+              </Card>
+            </FadeInSlide>
+
+            <FadeInSlide index={4}>
+              <Text style={styles.sectionTitle}>{t("recentResults")}</Text>
+              <Card style={{ marginTop: 8 }}>
+                {data.recent_results.length === 0 ? (
+                  <EmptyState title="No published results yet" subtitle="Scores appear here once exams are published." />
+                ) : (
+                  data.recent_results.map((r, idx) => (
+                    <View key={`${r.exam_title}-${r.subject_name}`} style={[styles.row, idx > 0 && styles.rowBorder]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowTitle}>{r.exam_title}</Text>
+                        <Text style={styles.rowSub}>{r.subject_name}</Text>
+                      </View>
+                      <Badge label={r.is_absent ? "Absent" : `${r.marks_obtained}/${r.max_marks}`} tone={r.is_absent ? "red" : "green"} />
+                    </View>
+                  ))
+                )}
+              </Card>
+            </FadeInSlide>
 
             {data.latest_announcements.length > 0 ? (
-              <>
+              <FadeInSlide index={5}>
                 <Text style={styles.sectionTitle}>{t("announcements")}</Text>
-                <Card>
+                <Card style={{ marginTop: 8 }}>
                   {data.latest_announcements.map((a, idx) => (
                     <View key={a.id} style={[styles.row, idx > 0 && styles.rowBorder]}>
                       <Megaphone size={16} color={colors.primary} style={{ marginRight: 10 }} />
@@ -140,7 +168,7 @@ export default function StudentDashboardScreen() {
                     </View>
                   ))}
                 </Card>
-              </>
+              </FadeInSlide>
             ) : null}
           </>
         ) : null}
@@ -166,4 +194,23 @@ const styles = StyleSheet.create({
   rowBorder: { borderTopWidth: 1, borderTopColor: colors.border },
   rowTitle: { fontSize: 14, fontWeight: "700", color: colors.textPrimary },
   rowSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  heroBanner: {
+    backgroundColor: colors.primary,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
+    gap: 10,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  livePill: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.14)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full },
+  livePillText: { fontSize: 10, fontWeight: "800", color: colors.white, letterSpacing: 0.7 },
+  heroAdm: { fontSize: 12, fontWeight: "700", color: "rgba(255,255,255,0.75)" },
+  heroTitle: { fontSize: 19, fontWeight: "800", color: colors.white },
+  heroProgressRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 2 },
+  heroProgressLabel: { fontSize: 12, fontWeight: "600", color: "rgba(255,255,255,0.8)" },
+  heroProgressPct: { fontSize: 13, fontWeight: "800", color: "#FBBF24" },
 });

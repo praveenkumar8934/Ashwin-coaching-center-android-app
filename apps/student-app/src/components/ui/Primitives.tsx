@@ -1,12 +1,22 @@
-import React from "react";
+import React, { useEffect } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
   type ViewStyle,
 } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { AlertCircle, Inbox, RefreshCw } from "lucide-react-native";
 import { colors, radii, shadows, spacing } from "@/theme/tokens";
 
@@ -39,26 +49,39 @@ export function PrimaryButton({
           ? colors.error
           : "transparent";
   const fg = variant === "outline" ? colors.primary : colors.white;
+  const scale = useSharedValue(1);
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.85}
+    <Pressable
+      onPressIn={() => {
+        if (!isDisabled) scale.value = withSpring(0.97, { damping: 16, stiffness: 280 });
+      }}
+      onPressOut={() => {
+        scale.value = withSpring(1, { damping: 14, stiffness: 240 });
+      }}
       onPress={onPress}
       disabled={isDisabled}
-      style={[
-        styles.btn,
-        { backgroundColor: bg },
-        variant === "outline" && styles.btnOutline,
-        isDisabled && styles.btnDisabled,
-        style,
-      ]}
     >
-      {loading ? (
-        <ActivityIndicator color={fg} size="small" />
-      ) : (
-        <Text style={[styles.btnText, { color: fg }]}>{title}</Text>
-      )}
-    </TouchableOpacity>
+      <Animated.View
+        style={[
+          styles.btn,
+          { backgroundColor: bg },
+          variant === "outline" && styles.btnOutline,
+          isDisabled && styles.btnDisabled,
+          style,
+          animStyle,
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator color={fg} size="small" />
+        ) : (
+          <Text style={[styles.btnText, { color: fg }]}>{title}</Text>
+        )}
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -121,7 +144,21 @@ export function KpiTile({
 }
 
 export function SkeletonBox({ height = 88 }: { height?: number }) {
-  return <View style={[styles.skeleton, { height }]} />;
+  const opacity = useSharedValue(0.45);
+
+  useEffect(() => {
+    opacity.value = withRepeat(
+      withSequence(
+        withTiming(0.9, { duration: 750, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.45, { duration: 750, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
+    );
+  }, [opacity]);
+
+  const animStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return <Animated.View style={[styles.skeleton, { height }, animStyle]} />;
 }
 
 export function EmptyState({ title, subtitle }: { title: string; subtitle: string }) {

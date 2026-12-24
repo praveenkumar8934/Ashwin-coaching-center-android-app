@@ -22,6 +22,7 @@ import { clearRefreshToken, getOrCreateDeviceId, saveRefreshToken } from "@/serv
 import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { Badge, Card, PrimaryButton } from "@/components/ui/Primitives";
+import { FadeInSlide } from "@/components/ui/Motion";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 const DEV_ACCOUNTS = [
@@ -167,10 +168,10 @@ export default function StudentAppLoginScreen() {
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.hero}>
+          <FadeInSlide index={0} style={styles.hero}>
             <Image source={require("../../assets/images/logo.jpg")} style={styles.logo} resizeMode="contain" />
             <Badge label="STUDENT & PARENT APP" tone="blue" />
-          </View>
+          </FadeInSlide>
 
           {sessionExpiredBanner ? (
             <View style={styles.expiredBox}>
@@ -178,7 +179,8 @@ export default function StudentAppLoginScreen() {
             </View>
           ) : null}
 
-          <Card style={styles.formCard}>
+          <FadeInSlide index={1}>
+            <Card style={styles.formCard}>
             <Text style={styles.cardTitle}>{step === "phone" ? "Student & Parent Login" : "Verify OTP"}</Text>
             <Text style={styles.cardSub}>
               {step === "phone"
@@ -265,6 +267,7 @@ export default function StudentAppLoginScreen() {
               </>
             )}
           </Card>
+          </FadeInSlide>
 
           {isDev && step === "phone" ? (
             <View style={styles.devPanel}>
