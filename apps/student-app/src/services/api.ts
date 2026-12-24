@@ -9,13 +9,13 @@ import {
 import { clearOfflineCache } from "./storage/sqlite";
 import { useAuthStore } from "@/store/authStore";
 
-const apiUrl =
+export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL ??
   (Constants.expoConfig?.extra?.apiUrl as string | undefined) ??
   "http://10.38.123.150:8000";
 
 export const api = createCoachingApiClient({
-  baseUrl: apiUrl,
+  baseUrl: API_BASE_URL,
   getAccessToken: () => useAuthStore.getState().accessToken,
   getRefreshToken,
   getDeviceId: getOrCreateDeviceId,

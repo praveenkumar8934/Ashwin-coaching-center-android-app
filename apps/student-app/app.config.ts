@@ -1,9 +1,19 @@
 import type { ExpoConfig } from "expo/config";
 
+const STUDENT_EAS_PROJECT_ID =
+  process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? "bcc1ed83-ac77-474e-8d48-9d156e2a32bf";
+
 const config: ExpoConfig = {
   name: "Ashwin Coaching — Student",
   slug: "ashwin-coaching-student",
+  owner: "praveen_kumar_89",
   version: "1.0.0",
+  runtimeVersion: { policy: "appVersion" },
+  updates: {
+    checkAutomatically: "ON_LOAD",
+    fallbackToCacheTimeout: 0,
+    url: `https://u.expo.dev/${STUDENT_EAS_PROJECT_ID}`,
+  },
   orientation: "portrait",
   scheme: "ashwinstudent",
   icon: "./assets/images/logo.jpg",
@@ -28,6 +38,7 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-secure-store",
     "expo-sqlite",
+    "expo-web-browser",
     [
       "expo-splash-screen",
       {
@@ -48,6 +59,7 @@ const config: ExpoConfig = {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "http://10.38.123.150:8000",
     appEnv: process.env.EXPO_PUBLIC_APP_ENV ?? "development",
     appVariant: "student",
+    eas: { projectId: STUDENT_EAS_PROJECT_ID },
   },
 };
 

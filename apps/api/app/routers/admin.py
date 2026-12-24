@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from math import ceil
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -705,29 +705,34 @@ def list_announcements(
 def create_announcement(
     payload: AnnouncementCreatePayload,
     request: Request,
+    background_tasks: BackgroundTasks,
     ctx: AuthContext = Depends(require_roles("owner", "admin")),
     db: Session = Depends(get_db),
 ):
+    from app.services.notifications import dispatch_notifications, resolve_audience_users
+
     ann = Announcement(title=payload.title.strip(), body=payload.body.strip(), priority=payload.priority, published_at=datetime.now(UTC))
     db.add(ann)
     db.flush()
 
-    active_user_ids = list(db.scalars(select(User.id).where(User.status == "active")).all())
-    for uid in active_user_ids:
-        db.add(
-            Notification(
-                user_id=uid,
-                title=ann.title,
-                body=ann.body,
-                category="announcement",
-                severity="warning" if ann.priority == "urgent" else "info",
-                entity_type="announcement",
-                entity_id=ann.id,
-            )
-        )
+    recipients = resolve_audience_users(db, "all_users")
+    created = dispatch_notifications(
+        db,
+        title=ann.title,
+        body=ann.body,
+        category="announcement",
+        severity="urgent" if ann.priority == "urgent" else "info",
+        recipients=recipients,
+        sender_id=ctx.user.id,
+        sender_name=ctx.user.full_name,
+        sender_role=ctx.role_code,
+        entity_type="announcement",
+        entity_id=ann.id,
+        background_tasks=background_tasks,
+    )
     write_audit(db, action="announcement.published", entity_type="announcement", entity_id=ann.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
     db.commit()
-    return ok({"id": ann.id, "title": ann.title, "body": ann.body, "priority": ann.priority, "published_at": ann.published_at.isoformat().replace("+00:00", "Z"), "notified_users": len(active_user_ids)}, request)
+    return ok({"id": ann.id, "title": ann.title, "body": ann.body, "priority": ann.priority, "published_at": ann.published_at.isoformat().replace("+00:00", "Z"), "notified_users": len(created)}, request)
 
 
 @router.get("/leaves")

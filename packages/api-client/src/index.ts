@@ -8,6 +8,7 @@ import type {
   AppConfig,
   AttendanceMarkResult,
   AttendanceStatus,
+  AuditLogItem,
   AuthSessionItem,
   AuthTokenResponse,
   BatchAttendanceHistoryItem,
@@ -15,24 +16,40 @@ import type {
   BatchRosterResponse,
   CollectionReportResponse,
   EnquiryItem,
+  ExamItem,
+  ExamMarkEntry,
+  ExpenseItem,
   FeeInvoiceItem,
+  HomeworkSubmissionItem,
   LeaveRequestItem,
+  ManagedDoubtItem,
+  ManagedHomeworkItem,
+  ManagedMaterialItem,
   NotificationItem,
+  NotificationPreferences,
   OfflinePaymentResult,
   OnlineOrderResponse,
+  SendNotificationPayload,
   OtpRequestResponse,
   ParentDashboardData,
   PaymentMode,
+  PracticeQuizDetail,
+  PracticeQuizSummary,
+  QuizAttemptResult,
   ReceiptDetail,
   StudentAttendanceDetail,
   StudentDashboardData,
   StudentDetail,
+  StudentDoubtItem,
   StudentExamsAndResultsResponse,
   StudentFeesResponse,
+  StudentHomeworkItem,
   StudentIdCard,
   StudentListItem,
   StudentTimetableResponse,
+  StudyMaterialItem,
   SupportedLocale,
+  SyllabusTopicItem,
   TeacherDashboardData,
   TeacherItem,
   UserProfile,
@@ -79,6 +96,7 @@ export function createCoachingApiClient(config: ApiClientConfig) {
     headers: {
       "Content-Type": "application/json",
       "X-Client-Type": "mobile",
+      "Bypass-Tunnel-Reminder": "1",
     },
   });
 
@@ -185,6 +203,15 @@ export function createCoachingApiClient(config: ApiClientConfig) {
         client.post("/api/v1/auth/otp/verify", { ...payload, client_type: "mobile" })
       ),
 
+    googleLogin: (payload: {
+      id_token: string;
+      device_name: string;
+      device_id: string;
+    }) =>
+      unwrap<AuthTokenResponse>(
+        client.post("/api/v1/auth/google", { ...payload, client_type: "mobile" })
+      ),
+
     logout: (refreshToken?: string | null, pushToken?: string | null) =>
       unwrap<{ logged_out: boolean }>(
         client.post("/api/v1/auth/logout", {
@@ -219,16 +246,47 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       ),
 
     // Notifications
-    listNotifications: (unreadOnly = false) =>
-      unwrap<{ items: NotificationItem[]; unread_count: number }>(
-        client.get("/api/v1/notifications", { params: { unread_only: unreadOnly } })
-      ),
+    registerDeviceToken: (payload: {
+      device_token: string;
+      platform: "android" | "ios" | "web";
+      device_name?: string;
+      device_id?: string;
+      token_type?: "expo" | "fcm";
+    }) => unwrap<{ registered: boolean; id: string }>(client.post("/api/v1/notifications/register-device", payload)),
+
+    listNotifications: (params?: boolean | { unread_only?: boolean; category?: string; limit?: number; offset?: number }) => {
+      const query =
+        typeof params === "boolean"
+          ? { unread_only: params }
+          : params ?? {};
+      return unwrap<{ items: NotificationItem[]; total?: number; unread_count: number }>(
+        client.get("/api/v1/notifications", { params: query })
+      );
+    },
+
+    getUnreadNotificationCount: () =>
+      unwrap<{ unread_count: number }>(client.get("/api/v1/notifications/unread-count")),
 
     markNotificationRead: (id: string) =>
-      unwrap<{ id: string }>(client.patch(`/api/v1/notifications/${id}/read`)),
+      unwrap<{ id: string; unread_count?: number }>(client.patch(`/api/v1/notifications/${id}/read`)),
 
     markAllNotificationsRead: () =>
-      unwrap<{ marked_all: boolean }>(client.post("/api/v1/notifications/mark-all-read")),
+      unwrap<{ marked_all: boolean; unread_count?: number }>(client.patch("/api/v1/notifications/read-all")),
+
+    deleteNotification: (id: string) =>
+      unwrap<{ deleted: boolean; unread_count?: number }>(client.delete(`/api/v1/notifications/${id}`)),
+
+    clearAllNotifications: () =>
+      unwrap<{ cleared: boolean; unread_count?: number }>(client.delete("/api/v1/notifications")),
+
+    getNotificationPreferences: () =>
+      unwrap<NotificationPreferences>(client.get("/api/v1/notifications/preferences")),
+
+    updateNotificationPreferences: (payload: NotificationPreferences) =>
+      unwrap<NotificationPreferences>(client.put("/api/v1/notifications/preferences", payload)),
+
+    sendNotification: (payload: SendNotificationPayload) =>
+      unwrap<{ sent_count: number }>(client.post("/api/v1/notifications/send", payload)),
 
     // Role Dashboards
     getAdminDashboard: () => unwrap<AdminDashboardData>(client.get("/api/v1/dashboard/admin")),
@@ -369,6 +427,89 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       unwrap<ReceiptDetail>(client.get(`/api/v1/fees/receipts/${receiptId}`)),
     getCollectionReport: () =>
       unwrap<CollectionReportResponse>(client.get("/api/v1/fees/reports/collection")),
+
+    // Student Learning Features (Homework, Materials, Practice Quizzes, Doubts)
+    listStudentHomework: (studentId: string) =>
+      unwrap<StudentHomeworkItem[]>(client.get(`/api/v1/homework/student/${studentId}`)),
+    submitHomework: (homeworkId: string, textAnswer: string) =>
+      unwrap<{ homework_id: string; submission_status: string; text_answer: string }>(
+        client.post(`/api/v1/homework/${homeworkId}/submit`, { text_answer: textAnswer })
+      ),
+    listStudyMaterials: (studentId: string, subject?: string) =>
+      unwrap<StudyMaterialItem[]>(
+        client.get(`/api/v1/materials/student/${studentId}`, {
+          params: subject && subject !== "all" ? { subject } : undefined,
+        })
+      ),
+    listPracticeQuizzes: (studentId: string) =>
+      unwrap<PracticeQuizSummary[]>(client.get(`/api/v1/quizzes/student/${studentId}`)),
+    getPracticeQuiz: (quizId: string) =>
+      unwrap<PracticeQuizDetail>(client.get(`/api/v1/quizzes/${quizId}`)),
+    submitQuizAttempt: (quizId: string, answers: Record<string, number>) =>
+      unwrap<QuizAttemptResult>(client.post(`/api/v1/quizzes/${quizId}/attempt`, { answers })),
+    listStudentDoubts: (studentId: string) =>
+      unwrap<StudentDoubtItem[]>(client.get(`/api/v1/doubts/student/${studentId}`)),
+    createStudentDoubt: (payload: { subject_name: string; question: string }) =>
+      unwrap<StudentDoubtItem>(client.post("/api/v1/doubts", payload)),
+
+    // Advanced Admin & Teacher Operations
+    listExpenses: () => unwrap<{ total_paise: number; items: ExpenseItem[] }>(client.get("/api/v1/expenses")),
+    createExpense: (payload: {
+      category: string;
+      description: string;
+      amount_paise: number;
+      payment_mode: "cash" | "upi" | "bank_transfer" | "card";
+    }) => unwrap<ExpenseItem>(client.post("/api/v1/expenses", payload)),
+
+    listExams: () => unwrap<ExamItem[]>(client.get("/api/v1/exams")),
+    createExam: (payload: {
+      batch_id: string;
+      title: string;
+      subject_name: string;
+      exam_date: string;
+      max_marks: number;
+    }) => unwrap<ExamItem>(client.post("/api/v1/exams", payload)),
+    getExamMarksRoster: (examId: string) =>
+      unwrap<{ exam: ExamItem; entries: ExamMarkEntry[] }>(client.get(`/api/v1/exams/${examId}/marks`)),
+    saveExamMarks: (
+      examId: string,
+      entries: Array<{ student_id: string; marks_obtained: number | null; is_absent: boolean }>
+    ) => unwrap<{ saved: number }>(client.put(`/api/v1/exams/${examId}/marks`, { entries })),
+    publishExamResults: (examId: string) =>
+      unwrap<{ id: string; status: string }>(client.post(`/api/v1/exams/${examId}/publish`)),
+
+    manageHomework: () => unwrap<ManagedHomeworkItem[]>(client.get("/api/v1/homework/manage")),
+    createHomework: (payload: { batch_id: string; subject_name: string; title: string; due_date: string }) =>
+      unwrap<{ id: string }>(client.post("/api/v1/homework", payload)),
+    listHomeworkSubmissions: (homeworkId: string) =>
+      unwrap<HomeworkSubmissionItem[]>(client.get(`/api/v1/homework/${homeworkId}/submissions`)),
+    gradeHomeworkSubmission: (submissionId: string, payload: { score: number; feedback: string }) =>
+      unwrap<{ id: string; status: string }>(client.patch(`/api/v1/homework/submissions/${submissionId}/grade`, payload)),
+
+    manageMaterials: () => unwrap<ManagedMaterialItem[]>(client.get("/api/v1/materials/manage")),
+    createMaterial: (payload: {
+      batch_id: string;
+      subject_name: string;
+      title: string;
+      description: string;
+      material_type: "pdf" | "video" | "worksheet" | "syllabus";
+      resource_url: string;
+    }) => unwrap<{ id: string }>(client.post("/api/v1/materials", payload)),
+
+    manageDoubts: () => unwrap<ManagedDoubtItem[]>(client.get("/api/v1/doubts/manage")),
+    answerDoubt: (doubtId: string, answer: string) =>
+      unwrap<{ id: string; status: string }>(client.patch(`/api/v1/doubts/${doubtId}/answer`, { answer })),
+
+    listSyllabus: (batchId?: string) =>
+      unwrap<SyllabusTopicItem[]>(
+        client.get("/api/v1/syllabus", { params: batchId && batchId !== "all" ? { batch_id: batchId } : undefined })
+      ),
+    createSyllabusTopic: (payload: { batch_id: string; subject_name: string; title: string }) =>
+      unwrap<{ id: string }>(client.post("/api/v1/syllabus", payload)),
+    toggleSyllabusTopic: (topicId: string) =>
+      unwrap<{ id: string; is_completed: boolean }>(client.patch(`/api/v1/syllabus/${topicId}/toggle`)),
+
+    listAuditLogs: () => unwrap<AuditLogItem[]>(client.get("/api/v1/audit-logs")),
   };
 }
 

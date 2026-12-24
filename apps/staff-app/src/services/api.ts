@@ -9,13 +9,13 @@ import {
 import { clearOfflineCache } from "./storage/sqlite";
 import { useAuthStore } from "@/store/authStore";
 
-const apiUrl =
+export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL ??
   (Constants.expoConfig?.extra?.apiUrl as string | undefined) ??
   "http://10.38.123.150:8000";
 
 export const api = createCoachingApiClient({
-  baseUrl: apiUrl,
+  baseUrl: API_BASE_URL,
   getAccessToken: () => useAuthStore.getState().accessToken,
   getRefreshToken,
   getDeviceId: getOrCreateDeviceId,
@@ -35,11 +35,10 @@ export const api = createCoachingApiClient({
   },
 });
 
-export const ALLOWED_STAFF_APP_ROLES = new Set(["owner", "admin", "accountant", "receptionist", "teacher"]);
+export const ALLOWED_STAFF_APP_ROLES = new Set(["admin", "accountant", "receptionist", "teacher"]);
 
 export function getDashboardRouteForRole(roleCode: string): string {
   switch (roleCode) {
-    case "owner":
     case "admin":
     case "accountant":
     case "receptionist":

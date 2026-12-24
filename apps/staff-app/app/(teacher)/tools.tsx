@@ -1,0 +1,97 @@
+import React from "react";
+import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { router } from "expo-router";
+import { Award, BookOpen, CheckSquare, ChevronRight, FileText, HelpCircle } from "lucide-react-native";
+import { Card } from "@/components/ui/Primitives";
+import { colors, radii, spacing } from "@/theme/tokens";
+
+const TEACHER_TOOLS = [
+  {
+    title: "Homework & Grading",
+    sub: "Assign daily homework, review submissions & give marks",
+    icon: FileText,
+    href: "/staff-tools/homework",
+    tone: colors.primaryLight,
+    fg: colors.primary,
+  },
+  {
+    title: "Study Materials",
+    sub: "Upload PDFs, worksheets, recorded video links & notes",
+    icon: BookOpen,
+    href: "/staff-tools/materials",
+    tone: colors.secondaryLight,
+    fg: colors.secondary,
+  },
+  {
+    title: "Exams & Marks Entry",
+    sub: "Create tests & enter student marks with Absent toggle",
+    icon: Award,
+    href: "/staff-tools/exams",
+    tone: colors.accentLight,
+    fg: "#92400E",
+  },
+  {
+    title: "Student Doubts Inbox",
+    sub: "Resolve open student questions across your batches",
+    icon: HelpCircle,
+    href: "/staff-tools/doubts",
+    tone: colors.errorLight,
+    fg: colors.error,
+  },
+  {
+    title: "Syllabus Tracker",
+    sub: "Track chapter progress & mark completed topics",
+    icon: CheckSquare,
+    href: "/staff-tools/syllabus",
+    tone: colors.successLight,
+    fg: colors.success,
+  },
+] as const;
+
+export default function TeacherToolsScreen() {
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View>
+          <Text style={styles.title}>Teaching Workspace</Text>
+          <Text style={styles.sub}>Academics, grading, study content & student doubts</Text>
+        </View>
+
+        <Card style={{ paddingVertical: 4 }}>
+          {TEACHER_TOOLS.map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <TouchableOpacity
+                key={item.href}
+                style={[styles.row, idx > 0 && styles.border]}
+                onPress={() => router.push(item.href)}
+                activeOpacity={0.75}
+              >
+                <View style={[styles.iconBox, { backgroundColor: item.tone }]}>
+                  <Icon size={20} color={item.fg} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.itemTitle}>{item.title}</Text>
+                  <Text style={styles.itemSub}>{item.sub}</Text>
+                </View>
+                <ChevronRight size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            );
+          })}
+        </Card>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  scroll: { padding: spacing.lg, gap: spacing.md },
+  title: { fontSize: 22, fontWeight: "800", color: colors.primary },
+  sub: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 },
+  border: { borderTopWidth: 1, borderTopColor: colors.border },
+  iconBox: { width: 42, height: 42, borderRadius: radii.md, alignItems: "center", justifyContent: "center" },
+  itemTitle: { fontSize: 15, fontWeight: "700", color: colors.textPrimary },
+  itemSub: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+});

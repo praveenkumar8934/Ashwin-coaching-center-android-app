@@ -1,8 +1,8 @@
 import React, { useState } from "react";
-import { Alert, Modal, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarCheck, CreditCard, GraduationCap, IdCard, Phone, UserCheck } from "lucide-react-native";
+import { ArrowLeft, CalendarCheck, CreditCard, GraduationCap, IdCard, Phone, Receipt, UserCheck, X } from "lucide-react-native";
 import { formatDateIST, formatINR, formatPhoneDisplay, getInitials } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, ErrorState, KpiTile, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
@@ -12,6 +12,10 @@ export default function StudentDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
   const [showIdCard, setShowIdCard] = useState(false);
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [periodLabel, setPeriodLabel] = useState("Monthly Tuition Fee");
+  const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
+  const [amountRupees, setAmountRupees] = useState("3500");
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["student", id],
@@ -31,6 +35,23 @@ export default function StudentDetailScreen() {
       void qc.invalidateQueries({ queryKey: ["student", id] });
       void qc.invalidateQueries({ queryKey: ["students"] });
       void qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
+
+  const invoiceMut = useMutation({
+    mutationFn: () =>
+      api.createFeeInvoice({
+        student_id: id,
+        period_label: periodLabel.trim(),
+        due_date: dueDate.trim(),
+        total_paise: Math.round(Number(amountRupees) * 100),
+      }),
+    onSuccess: () => {
+      setShowInvoiceModal(false);
+      void qc.invalidateQueries({ queryKey: ["student", id] });
+      void qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
+      Alert.alert("Invoice Created", "Fee invoice has been generated for this student.");
     },
     onError: (e) => Alert.alert("Error", (e as Error).message),
   });
@@ -125,6 +146,12 @@ export default function StudentDetailScreen() {
             </Card>
 
             <PrimaryButton
+              title="Generate Fee Invoice"
+              onPress={() => setShowInvoiceModal(true)}
+              style={{ marginTop: 6 }}
+            />
+
+            <PrimaryButton
               title={data.status === "active" ? "Deactivate Student" : "Activate Student"}
               variant={data.status === "active" ? "outline" : "primary"}
               onPress={confirmToggleStatus}
@@ -134,6 +161,42 @@ export default function StudentDetailScreen() {
           </>
         ) : null}
       </ScrollView>
+
+      {/* Generate Fee Invoice Modal */}
+      <Modal visible={showInvoiceModal} transparent animationType="slide" onRequestClose={() => setShowInvoiceModal(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.invoiceSheet}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Receipt size={18} color={colors.primary} />
+                <Text style={styles.invoiceTitle}>Generate Fee Invoice</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowInvoiceModal(false)}>
+                <X size={20} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.inputLabel}>Period / Fee Label</Text>
+            <TextInput style={styles.input} value={periodLabel} onChangeText={setPeriodLabel} placeholder="e.g. January 2027 Tuition" />
+            <Text style={styles.inputLabel}>Amount (INR ₹)</Text>
+            <TextInput style={styles.input} value={amountRupees} onChangeText={setAmountRupees} keyboardType="numeric" placeholder="3500" />
+            <Text style={styles.inputLabel}>Due Date (YYYY-MM-DD)</Text>
+            <TextInput style={styles.input} value={dueDate} onChangeText={setDueDate} placeholder="2027-01-10" />
+            <PrimaryButton
+              title="Issue Invoice"
+              onPress={() => {
+                const amt = Number(amountRupees);
+                if (!periodLabel.trim() || Number.isNaN(amt) || amt <= 0) {
+                  Alert.alert("Invalid Input", "Enter a valid fee label and positive amount.");
+                  return;
+                }
+                invoiceMut.mutate();
+              }}
+              loading={invoiceMut.isPending}
+              style={{ marginTop: 16 }}
+            />
+          </View>
+        </View>
+      </Modal>
 
       {/* Digital Student ID Card Modal */}
       <Modal visible={showIdCard} transparent animationType="slide" onRequestClose={() => setShowIdCard(false)}>
@@ -199,4 +262,8 @@ const styles = StyleSheet.create({
   idInfo: { fontSize: 13, color: colors.textSecondary },
   qrBox: { marginTop: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radii.md, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border },
   qrText: { fontSize: 11, fontWeight: "700", color: colors.textSecondary },
+  invoiceSheet: { backgroundColor: colors.surface, borderRadius: radii.xl, padding: spacing.lg },
+  invoiceTitle: { fontSize: 17, fontWeight: "800", color: colors.primary },
+  inputLabel: { fontSize: 12, fontWeight: "700", color: colors.textSecondary, marginTop: 10, marginBottom: 4 },
+  input: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: colors.textPrimary },
 });

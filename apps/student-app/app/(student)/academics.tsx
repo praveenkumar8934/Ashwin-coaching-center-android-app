@@ -1,7 +1,8 @@
 import React from "react";
-import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { Award, Clock, Megaphone } from "lucide-react-native";
+import { Award, BookOpen, ChevronRight, Clock, FileText, HelpCircle, Megaphone, Sparkles } from "lucide-react-native";
 import { formatDateIST, formatTimeShort } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
@@ -47,7 +48,29 @@ export default function StudentAcademicsScreen() {
         }
       >
         <Text style={styles.title}>Academics</Text>
-        <Text style={styles.sub}>{tt ? tt.batch_name : "Timetable, Exams & Notices"}</Text>
+        <Text style={styles.sub}>{tt ? tt.batch_name : "Timetable, Materials, Homework & Quizzes"}</Text>
+
+        <Card style={{ gap: 2, paddingVertical: 6 }}>
+          {[
+            { label: "Homework & Submissions", icon: BookOpen, href: "/student-tools/homework" },
+            { label: "Study Materials & Notes", icon: FileText, href: "/student-tools/materials" },
+            { label: "Practice MCQ Quizzes", icon: Sparkles, href: "/student-tools/quizzes" },
+            { label: "Ask a Doubt to Faculty", icon: HelpCircle, href: "/student-tools/doubts" },
+          ].map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <TouchableOpacity
+                key={item.href}
+                style={[styles.row, idx > 0 && styles.rowBorder]}
+                onPress={() => router.push(item.href as never)}
+              >
+                <Icon size={17} color={colors.primary} style={{ marginRight: 10 }} />
+                <Text style={[styles.rowTitle, { flex: 1 }]}>{item.label}</Text>
+                <ChevronRight size={16} color={colors.textMuted} />
+              </TouchableOpacity>
+            );
+          })}
+        </Card>
 
         {ttLoading || exLoading ? (
           <SkeletonBox height={140} />

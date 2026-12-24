@@ -1,31 +1,120 @@
-import React from "react";
-import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useMemo, useState } from "react";
+import {
+  Alert,
+  Linking,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCheck } from "lucide-react-native";
+import {
+  ArrowLeft,
+  Award,
+  Bell,
+  BookOpen,
+  CalendarClock,
+  CheckCheck,
+  CreditCard,
+  FileText,
+  HelpCircle,
+  Megaphone,
+  Paperclip,
+  Settings,
+  Trash2,
+} from "lucide-react-native";
 import { formatDateIST } from "@coachingos/shared-utils";
+import type { NotificationItem } from "@coachingos/shared-types";
 import { api } from "@/services/api";
+import { navigateFromNotification } from "@/services/notifications";
+import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, spacing } from "@/theme/tokens";
+import { colors, radii, spacing } from "@/theme/tokens";
+
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "unread", label: "Unread" },
+  { key: "homework", label: "Homework" },
+  { key: "exam", label: "Exams" },
+  { key: "result", label: "Results" },
+  { key: "fee_reminder", label: "Fees" },
+  { key: "announcement", label: "Notices" },
+  { key: "timetable", label: "Timetable" },
+] as const;
+
+function getCategoryStyle(category: string) {
+  const c = category.toLowerCase();
+  if (c.includes("homework") || c.includes("assignment")) return { Icon: FileText, bg: colors.primaryLight, fg: colors.primary };
+  if (c.includes("material")) return { Icon: BookOpen, bg: colors.secondaryLight, fg: colors.secondary };
+  if (c.includes("exam") || c.includes("result")) return { Icon: Award, bg: colors.accentLight, fg: "#92400E" };
+  if (c.includes("fee") || c.includes("payment")) return { Icon: CreditCard, bg: colors.errorLight, fg: colors.error };
+  if (c.includes("timetable") || c.includes("schedule")) return { Icon: CalendarClock, bg: colors.successLight, fg: colors.success };
+  if (c.includes("doubt")) return { Icon: HelpCircle, bg: colors.secondaryLight, fg: colors.secondary };
+  if (c.includes("announcement")) return { Icon: Megaphone, bg: colors.primaryLight, fg: colors.primary };
+  return { Icon: Bell, bg: colors.surfaceAlt, fg: colors.primary };
+}
 
 export default function NotificationsScreen() {
   const t = useT();
   const qc = useQueryClient();
+  const roleCode = useAuthStore((s) => s.user?.role_code);
+  const [filter, setFilter] = useState<string>("all");
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["notifications"],
-    queryFn: () => api.listNotifications(false),
+    queryFn: () => api.listNotifications({ limit: 80 }),
   });
+
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ["notifications"] });
+    void qc.invalidateQueries({ queryKey: ["unread-count"] });
+  };
 
   const markReadMut = useMutation({
     mutationFn: api.markNotificationRead,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
+    onSuccess: invalidate,
   });
 
   const markAllMut = useMutation({
     mutationFn: api.markAllNotificationsRead,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
+    onSuccess: invalidate,
   });
+
+  const deleteMut = useMutation({
+    mutationFn: api.deleteNotification,
+    onSuccess: invalidate,
+  });
+
+  const clearAllMut = useMutation({
+    mutationFn: api.clearAllNotifications,
+    onSuccess: invalidate,
+  });
+
+  const filteredItems = useMemo(() => {
+    const items = data?.items ?? [];
+    if (filter === "all") return items;
+    if (filter === "unread") return items.filter((n) => !n.read_at);
+    return items.filter((n) => n.category.toLowerCase().includes(filter.replace("_reminder", "")));
+  }, [data?.items, filter]);
+
+  const handleOpen = (item: NotificationItem) => {
+    if (!item.read_at) {
+      markReadMut.mutate(item.id);
+    }
+    navigateFromNotification(item, roleCode);
+  };
+
+  const confirmClearAll = () => {
+    Alert.alert("Clear All Notifications", "Delete all notifications from your inbox?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Clear All", style: "destructive", onPress: () => clearAllMut.mutate() },
+    ]);
+  };
 
   return (
     <SafeAreaView style={styles.root}>
@@ -34,43 +123,97 @@ export default function NotificationsScreen() {
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
       >
         <View style={styles.header}>
-          <View>
+          <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
+            <ArrowLeft size={18} color={colors.primary} />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
             <Text style={styles.title}>{t("notifications")}</Text>
-            <Text style={styles.sub}>{data ? `${data.unread_count} unread` : "Updates & alerts"}</Text>
+            <Text style={styles.sub}>{data ? `${data.unread_count} unread` : "Real-time updates"}</Text>
           </View>
+          <TouchableOpacity onPress={() => router.push("/notifications/preferences" as never)} style={styles.iconBtn}>
+            <Settings size={18} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.actionsRow}>
           {data && data.unread_count > 0 ? (
-            <TouchableOpacity style={styles.markAllBtn} onPress={() => markAllMut.mutate()}>
-              <CheckCheck size={16} color={colors.secondary} />
-              <Text style={styles.markAllText}>Mark all</Text>
+            <TouchableOpacity style={styles.actionPill} onPress={() => markAllMut.mutate()}>
+              <CheckCheck size={14} color={colors.secondary} />
+              <Text style={styles.actionText}>Mark all read</Text>
+            </TouchableOpacity>
+          ) : null}
+          {data && data.items.length > 0 ? (
+            <TouchableOpacity style={[styles.actionPill, { borderColor: colors.errorLight }]} onPress={confirmClearAll}>
+              <Trash2 size={14} color={colors.error} />
+              <Text style={[styles.actionText, { color: colors.error }]}>Clear all</Text>
             </TouchableOpacity>
           ) : null}
         </View>
 
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {FILTERS.map((f) => (
+            <TouchableOpacity
+              key={f.key}
+              style={[styles.filterChip, filter === f.key && styles.filterChipActive]}
+              onPress={() => setFilter(f.key)}
+            >
+              <Text style={[styles.filterText, filter === f.key && styles.filterTextActive]}>{f.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
         {isLoading ? (
           <>
-            <SkeletonBox height={80} />
-            <SkeletonBox height={80} />
+            <SkeletonBox height={88} />
+            <SkeletonBox height={88} />
           </>
         ) : isError ? (
           <ErrorState message={(error as Error).message} onRetry={refetch} />
-        ) : !data || data.items.length === 0 ? (
-          <EmptyState title="All caught up" subtitle="You have no notifications right now." />
+        ) : filteredItems.length === 0 ? (
+          <EmptyState title="All caught up" subtitle="No notifications match this filter right now." />
         ) : (
-          data.items.map((item) => {
+          filteredItems.map((item) => {
             const unread = !item.read_at;
+            const { Icon, bg, fg } = getCategoryStyle(item.category);
             return (
-              <TouchableOpacity
-                key={item.id}
-                activeOpacity={0.8}
-                onPress={() => unread && markReadMut.mutate(item.id)}
-              >
+              <TouchableOpacity key={item.id} activeOpacity={0.82} onPress={() => handleOpen(item)}>
                 <Card style={unread ? styles.unreadCard : undefined}>
-                  <View style={styles.rowTop}>
-                    <Text style={styles.rowTitle}>{item.title}</Text>
-                    {unread ? <Badge label="New" tone="blue" /> : null}
+                  <View style={styles.cardRow}>
+                    <View style={[styles.catIcon, { backgroundColor: bg }]}>
+                      <Icon size={18} color={fg} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <View style={styles.rowTop}>
+                        <Text style={styles.rowTitle} numberOfLines={2}>{item.title}</Text>
+                        {unread ? <View style={styles.unreadDot} /> : null}
+                      </View>
+                      <Text style={styles.rowBody}>{item.body}</Text>
+                      {item.attachment_url ? (
+                        <TouchableOpacity
+                          style={styles.attachChip}
+                          onPress={() => { void Linking.openURL(item.attachment_url!); }}
+                        >
+                          <Paperclip size={12} color={colors.secondary} />
+                          <Text style={styles.attachText} numberOfLines={1}>Open Attachment</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                      <View style={styles.footerRow}>
+                        <Text style={styles.rowMeta}>
+                          {formatDateIST(item.created_at)}
+                          {item.sender_name ? ` · ${item.sender_name}` : ""}
+                        </Text>
+                        <View style={styles.footerRight}>
+                          {item.severity === "urgent" ? <Badge label="URGENT" tone="red" /> : null}
+                          <TouchableOpacity
+                            onPress={() => deleteMut.mutate(item.id)}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            <Trash2 size={14} color={colors.textMuted} />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </View>
                   </View>
-                  <Text style={styles.rowBody}>{item.body}</Text>
-                  <Text style={styles.rowMeta}>{formatDateIST(item.created_at)} · {item.category}</Text>
                 </Card>
               </TouchableOpacity>
             );
@@ -83,15 +226,29 @@ export default function NotificationsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: 32 },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  title: { fontSize: 20, fontWeight: "800", color: colors.textPrimary },
-  sub: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
-  markAllBtn: { flexDirection: "row", alignItems: "center", gap: 4, padding: 8 },
-  markAllText: { fontSize: 13, fontWeight: "700", color: colors.secondary },
+  scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: 36 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10 },
+  iconBtn: { width: 38, height: 38, borderRadius: radii.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 20, fontWeight: "800", color: colors.primary },
+  sub: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
+  actionsRow: { flexDirection: "row", gap: 8 },
+  actionPill: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radii.full, paddingHorizontal: 12, paddingVertical: 6 },
+  actionText: { fontSize: 12, fontWeight: "700", color: colors.secondary },
+  filterRow: { gap: 8, paddingVertical: 2 },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radii.full, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  filterText: { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
+  filterTextActive: { color: colors.white },
   unreadCard: { borderColor: colors.secondary, borderWidth: 1.5 },
+  cardRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
+  catIcon: { width: 38, height: 38, borderRadius: radii.md, alignItems: "center", justifyContent: "center", marginTop: 2 },
   rowTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
   rowTitle: { fontSize: 14, fontWeight: "800", color: colors.textPrimary, flex: 1 },
-  rowBody: { fontSize: 13, color: colors.textSecondary, marginTop: 6, lineHeight: 19 },
-  rowMeta: { fontSize: 11, color: colors.textMuted, marginTop: 8 },
+  unreadDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.secondary },
+  rowBody: { fontSize: 13, color: colors.textSecondary, marginTop: 4, lineHeight: 19 },
+  attachChip: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", marginTop: 8, backgroundColor: colors.secondaryLight, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full },
+  attachText: { fontSize: 11, fontWeight: "700", color: colors.secondary },
+  footerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 10 },
+  rowMeta: { fontSize: 11, color: colors.textMuted, flex: 1 },
+  footerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

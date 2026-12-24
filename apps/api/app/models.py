@@ -170,8 +170,11 @@ class DevicePushToken(Base):
     platform: Mapped[str] = mapped_column(String(20), default="android", nullable=False)
     expo_push_token: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     device_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    device_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    token_type: Mapped[str] = mapped_column(String(20), default="expo", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class StaffProfile(Base):
@@ -380,7 +383,95 @@ class HomeworkSubmission(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
     homework_id: Mapped[str] = mapped_column(ForeignKey("homework_assignments.id", ondelete="CASCADE"), nullable=False)
     student_id: Mapped[str] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), nullable=False)
+    text_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    score: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
+    feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="submitted", nullable=False)  # submitted | checked
+
+
+class StudyMaterial(Base):
+    __tablename__ = "study_materials"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    material_type: Mapped[str] = mapped_column(String(24), default="pdf", nullable=False)  # pdf | video | worksheet | syllabus
+    resource_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class PracticeQuiz(Base):
+    __tablename__ = "practice_quizzes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    duration_minutes: Mapped[int] = mapped_column(SmallInteger, default=15, nullable=False)
+    is_published: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class QuizQuestion(Base):
+    __tablename__ = "quiz_questions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    quiz_id: Mapped[str] = mapped_column(ForeignKey("practice_quizzes.id", ondelete="CASCADE"), nullable=False, index=True)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    options_json: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    correct_index: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, default="", nullable=False)
+
+
+class QuizAttempt(Base):
+    __tablename__ = "quiz_attempts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    quiz_id: Mapped[str] = mapped_column(ForeignKey("practice_quizzes.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_questions: Mapped[int] = mapped_column(Integer, nullable=False)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class StudentDoubt(Base):
+    __tablename__ = "student_doubts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    answered_by_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)  # open | answered
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class Expense(Base):
+    __tablename__ = "expenses"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    category: Mapped[str] = mapped_column(String(60), nullable=False)
+    description: Mapped[str] = mapped_column(String(255), nullable=False)
+    amount_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    expense_date: Mapped[date] = mapped_column(Date, default=date.today, nullable=False)
+    payment_mode: Mapped[str] = mapped_column(String(24), default="cash", nullable=False)
+    recorded_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class SyllabusTopic(Base):
+    __tablename__ = "syllabus_topics"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    is_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Announcement(Base):
@@ -403,10 +494,45 @@ class Notification(Base):
     body: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(String(40), default="system", nullable=False)
     severity: Mapped[str] = mapped_column(String(16), default="info", nullable=False)
+    sender_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    sender_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    sender_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    recipient_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    batch_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    attachment_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     entity_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
     entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     student_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    push_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    homework_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    assignment_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    announcement_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    exam_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    fee_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    timetable_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    result_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class NotificationDeliveryLog(Base):
+    __tablename__ = "notification_delivery_logs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    notification_id: Mapped[str] = mapped_column(ForeignKey("notifications.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    channel: Mapped[str] = mapped_column(String(30), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False)
+    provider_message_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 

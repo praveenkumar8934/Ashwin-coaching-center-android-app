@@ -8,7 +8,7 @@ import urllib.request
 from datetime import UTC, date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -233,9 +233,13 @@ def get_student_fees(
 def create_invoice(
     payload: InvoiceCreatePayload,
     request: Request,
+    background_tasks: BackgroundTasks,
     ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
     db: Session = Depends(get_db),
 ):
+    from app.models import Guardian, StudentGuardian
+    from app.services.notifications import dispatch_notifications
+
     student = db.get(Student, payload.student_id)
     if not student:
         raise AppError(404, "STUDENT_NOT_FOUND", "Student not found.")
@@ -252,6 +256,28 @@ def create_invoice(
     )
     db.add(inv)
     db.flush()
+    recipients: list[tuple[str, str, str | None]] = []
+    if student.user_id:
+        recipients.append((student.user_id, "student", student.id))
+    for link in db.scalars(select(StudentGuardian).where(StudentGuardian.student_id == student.id)).all():
+        g = db.get(Guardian, link.guardian_id)
+        if g and g.user_id:
+            recipients.append((g.user_id, "parent", student.id))
+    dispatch_notifications(
+        db,
+        title=f"Fee Invoice Issued: {inv.period_label}",
+        body=f"₹{inv.total_paise // 100:,} due by {inv.due_date.isoformat()} for {student.full_name}.",
+        category="fee_reminder",
+        severity="warning",
+        recipients=recipients,
+        sender_id=ctx.user.id,
+        sender_name=ctx.user.full_name,
+        sender_role=ctx.role_code,
+        batch_id=student.batch_id,
+        entity_type="invoice",
+        entity_id=inv.id,
+        background_tasks=background_tasks,
+    )
     write_audit(db, action="fee.invoice_created", entity_type="fee_invoice", entity_id=inv.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"invoice_number": inv.invoice_number, "total_paise": inv.total_paise})
     db.commit()
     return ok(

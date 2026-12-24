@@ -111,12 +111,44 @@ export interface NotificationItem {
   title: string;
   body: string;
   category: string;
-  severity: "info" | "success" | "warning" | "error";
+  severity: "info" | "success" | "warning" | "error" | "urgent";
+  sender_id?: string | null;
+  sender_name?: string | null;
+  sender_role?: string | null;
+  recipient_role?: string | null;
+  batch_id?: string | null;
+  attachment_url?: string | null;
   entity_type: string | null;
   entity_id: string | null;
   student_id: string | null;
+  is_read?: boolean;
   read_at: string | null;
   created_at: string;
+}
+
+export interface NotificationPreferences {
+  push_enabled: boolean;
+  homework_enabled: boolean;
+  assignment_enabled: boolean;
+  announcement_enabled: boolean;
+  exam_enabled: boolean;
+  fee_enabled: boolean;
+  timetable_enabled: boolean;
+  result_enabled: boolean;
+}
+
+export interface SendNotificationPayload {
+  title: string;
+  message: string;
+  notification_type?: string;
+  severity?: "info" | "success" | "warning" | "urgent";
+  audience_type: "all_students" | "all_parents" | "all_teachers" | "batches" | "classes" | "users" | "all_users";
+  batch_ids?: string[];
+  grade_ids?: string[];
+  user_ids?: string[];
+  reference_id?: string;
+  reference_type?: string;
+  attachment_url?: string;
 }
 
 export interface AuthSessionItem {
@@ -466,6 +498,162 @@ export interface ReceiptDetail {
     payment_mode: string;
     amount_paise: number;
   };
+}
+
+// Student Learning Features (Homework, Materials, Practice Quizzes, Doubts)
+export interface StudentHomeworkItem {
+  id: string;
+  subject_name: string;
+  title: string;
+  due_date: string;
+  submission_status: "pending" | "submitted" | "checked";
+  text_answer: string | null;
+  score: number | null;
+  feedback: string | null;
+}
+
+export interface StudyMaterialItem {
+  id: string;
+  subject_name: string;
+  title: string;
+  description: string;
+  material_type: "pdf" | "video" | "worksheet" | "syllabus";
+  resource_url: string;
+  published_at: string;
+}
+
+export interface PracticeQuizSummary {
+  id: string;
+  subject_name: string;
+  title: string;
+  duration_minutes: number;
+  question_count: number;
+  attempts_count: number;
+  best_score: number | null;
+}
+
+export interface PracticeQuizDetail {
+  id: string;
+  subject_name: string;
+  title: string;
+  duration_minutes: number;
+  questions: Array<{
+    id: string;
+    question_text: string;
+    options: string[];
+  }>;
+}
+
+export interface QuizAttemptResult {
+  attempt_id: string;
+  score: number;
+  total_questions: number;
+  accuracy_pct: number;
+  review: Array<{
+    question_id: string;
+    question_text: string;
+    selected_index: number;
+    correct_index: number;
+    is_correct: boolean;
+    explanation: string;
+  }>;
+}
+
+export interface StudentDoubtItem {
+  id: string;
+  subject_name: string;
+  question: string;
+  answer: string | null;
+  answered_by_name: string | null;
+  status: "open" | "answered";
+  created_at: string;
+}
+
+// Advanced Admin & Teacher Operations Types
+export interface ExpenseItem {
+  id: string;
+  category: string;
+  description: string;
+  amount_paise: number;
+  expense_date: string;
+  payment_mode: string;
+}
+
+export interface ExamItem {
+  id: string;
+  batch_id: string;
+  batch_name: string;
+  title: string;
+  subject_name: string;
+  exam_date: string;
+  max_marks: number;
+  status: string;
+}
+
+export interface ExamMarkEntry {
+  student_id: string;
+  admission_number: string;
+  full_name: string;
+  marks_obtained: number | null;
+  is_absent: boolean;
+}
+
+export interface ManagedHomeworkItem {
+  id: string;
+  batch_id: string;
+  batch_name: string;
+  subject_name: string;
+  title: string;
+  due_date: string;
+  submission_count: number;
+}
+
+export interface HomeworkSubmissionItem {
+  id: string;
+  student_name: string;
+  admission_number: string;
+  text_answer: string;
+  status: string;
+  score: number | null;
+  feedback: string | null;
+}
+
+export interface ManagedMaterialItem {
+  id: string;
+  batch_name: string;
+  subject_name: string;
+  title: string;
+  material_type: "pdf" | "video" | "worksheet" | "syllabus";
+  resource_url: string;
+}
+
+export interface ManagedDoubtItem {
+  id: string;
+  student_name: string;
+  subject_name: string;
+  question: string;
+  answer: string | null;
+  answered_by_name: string | null;
+  status: "open" | "answered";
+  created_at: string;
+}
+
+export interface SyllabusTopicItem {
+  id: string;
+  batch_id: string;
+  batch_name: string;
+  subject_name: string;
+  title: string;
+  is_completed: boolean;
+}
+
+export interface AuditLogItem {
+  id: string;
+  actor_role: string;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  created_at: string;
 }
 
 export interface CollectionReportResponse {

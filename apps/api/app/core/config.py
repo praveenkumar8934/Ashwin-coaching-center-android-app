@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
 
+    fcm_project_id: str = ""
+    fcm_service_account_json: str = ""
+    expo_access_token: str = ""
+    google_client_ids: str = ""
+
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:8081"
     seed_dev_data: bool = True
 

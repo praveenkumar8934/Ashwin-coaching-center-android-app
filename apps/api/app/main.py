@@ -12,7 +12,7 @@ from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.exceptions import AppError
 from app.core.responses import err
-from app.routers import admin, auth, dashboard, fees, health, notifications, profile, student_parent, teacher
+from app.routers import admin, auth, dashboard, fees, health, notifications, profile, staff_advanced, student_features, student_parent, teacher
 from app.seed import bootstrap_neon
 
 
@@ -86,6 +86,8 @@ def create_app() -> FastAPI:
     app.include_router(teacher.router)
     app.include_router(student_parent.router)
     app.include_router(fees.router)
+    app.include_router(student_features.router)
+    app.include_router(staff_advanced.router)
     return app
 
 

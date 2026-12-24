@@ -2,12 +2,13 @@ import React from "react";
 import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, ChevronRight, Clock, FileCheck, Layers } from "lucide-react-native";
+import { Award, BookOpen, CheckSquare, ChevronRight, Clock, FileCheck, FileText, HelpCircle, Layers } from "lucide-react-native";
 import { formatTimeShort } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { listPendingAttendanceDrafts } from "@/services/storage/sqlite";
 import { useT } from "@/hooks/useT";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
+import { NotificationBell } from "@/components/NotificationBell";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function TeacherDashboardScreen() {
@@ -33,11 +34,14 @@ export default function TeacherDashboardScreen() {
             <Text style={styles.greeting}>{data ? data.teacher_name : t("welcome")}</Text>
             <Text style={styles.sub}>{data ? `${data.employee_code} · Assigned Batches Only` : "Faculty Portal"}</Text>
           </View>
-          {drafts && drafts.length > 0 ? (
-            <TouchableOpacity style={styles.syncChip} onPress={() => router.push("/(teacher)/attendance")}>
-              <Text style={styles.syncChipText}>{drafts.length} Pending Sync</Text>
-            </TouchableOpacity>
-          ) : null}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {drafts && drafts.length > 0 ? (
+              <TouchableOpacity style={styles.syncChip} onPress={() => router.push("/(teacher)/attendance")}>
+                <Text style={styles.syncChipText}>{drafts.length} Pending Sync</Text>
+              </TouchableOpacity>
+            ) : null}
+            <NotificationBell />
+          </View>
         </View>
 
         {isLoading ? (
@@ -53,6 +57,25 @@ export default function TeacherDashboardScreen() {
               <KpiTile label={t("assignedBatches")} value={String(data.assigned_batches.length)} icon={<Layers size={16} color={colors.primary} />} tone="navy" />
               <KpiTile label={t("pendingReviews")} value={String(data.pending_homework_reviews)} icon={<FileCheck size={16} color={colors.accent} />} tone="amber" />
             </View>
+
+            <Text style={styles.sectionTitle}>Quick Teaching Tools</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickStrip}>
+              {[
+                { label: "Homework", href: "/staff-tools/homework", icon: FileText, bg: colors.primaryLight, fg: colors.primary },
+                { label: "Exams & Marks", href: "/staff-tools/exams", icon: Award, bg: colors.accentLight, fg: "#92400E" },
+                { label: "Doubts", href: "/staff-tools/doubts", icon: HelpCircle, bg: colors.errorLight, fg: colors.error },
+                { label: "Materials", href: "/staff-tools/materials", icon: BookOpen, bg: colors.secondaryLight, fg: colors.secondary },
+                { label: "Syllabus", href: "/staff-tools/syllabus", icon: CheckSquare, bg: colors.successLight, fg: colors.success },
+              ].map((q) => {
+                const QIcon = q.icon;
+                return (
+                  <TouchableOpacity key={q.href} style={[styles.quickChip, { backgroundColor: q.bg }]} onPress={() => router.push(q.href as never)}>
+                    <QIcon size={15} color={q.fg} />
+                    <Text style={[styles.quickLabel, { color: q.fg }]}>{q.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
 
             <View style={styles.sectionRow}>
               <Text style={styles.sectionTitle}>{t("todaySchedule")}</Text>
@@ -125,4 +148,7 @@ const styles = StyleSheet.create({
   timeText: { fontSize: 12, fontWeight: "700", color: colors.secondary },
   rowTitle: { fontSize: 14, fontWeight: "700", color: colors.textPrimary },
   rowSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  quickStrip: { gap: 8, paddingVertical: 2 },
+  quickChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: radii.full },
+  quickLabel: { fontSize: 12, fontWeight: "700" },
 });

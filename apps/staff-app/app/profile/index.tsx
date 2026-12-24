@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Globe, LogOut, Smartphone, Trash2 } from "lucide-react-native";
 import { formatPhoneDisplay, getInitials } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
+import { checkForManualUpdate } from "@/services/updates";
 import {
   clearPushToken,
   clearRefreshToken,
@@ -116,6 +117,13 @@ export default function ProfileScreen() {
             </View>
           ))}
         </Card>
+
+        <PrimaryButton
+          title="Check for App Updates"
+          variant="outline"
+          onPress={() => { void checkForManualUpdate(); }}
+          style={{ marginTop: 4 }}
+        />
 
         <PrimaryButton
           title={t("signOut")}

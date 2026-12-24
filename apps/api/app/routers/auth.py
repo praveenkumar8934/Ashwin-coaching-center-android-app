@@ -3,8 +3,9 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 
+import httpx
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -23,10 +24,117 @@ from app.core.security import (
     verify_otp_hash,
 )
 from app.models import AuthSession, DevicePushToken, OtpChallenge, RefreshToken, User
-from app.schemas import LogoutPayload, OtpRequestPayload, OtpVerifyPayload, RefreshPayload
+from app.schemas import GoogleLoginPayload, LogoutPayload, OtpRequestPayload, OtpVerifyPayload, RefreshPayload
 
 logger = logging.getLogger("coachingos.auth")
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication (Mobile + OTP)"])
+
+
+def _issue_user_session(
+    db: Session,
+    user: User,
+    *,
+    device_id: str,
+    device_name: str,
+    client_type: str,
+    request: Request,
+    audit_action: str,
+) -> dict:
+    settings = get_settings()
+    now = datetime.now(UTC)
+    user.last_login_at = now
+    user_dict = serialize_user(db, user)
+
+    session = AuthSession(
+        user_id=user.id,
+        token_family_id=new_uuid7(),
+        client_type=client_type,
+        device_id=device_id,
+        device_name=device_name,
+        ip_address=request.client.host if request.client else None,
+        last_used_at=now,
+        expires_at=now + timedelta(days=settings.refresh_token_ttl_days),
+    )
+    db.add(session)
+    db.flush()
+
+    raw_refresh = generate_opaque_token()
+    db.add(RefreshToken(session_id=session.id, token_hash=hash_token(raw_refresh), expires_at=session.expires_at))
+
+    access_token, access_expires_at = create_access_token(
+        user_id=user.id,
+        session_id=session.id,
+        role_code=user_dict["role_code"],
+    )
+    write_audit(
+        db,
+        action=audit_action,
+        entity_type="auth_session",
+        entity_id=session.id,
+        actor=user,
+        actor_role=user_dict["role_code"],
+        request=request,
+        after_json={"device_name": device_name},
+    )
+    db.commit()
+
+    return {
+        "access_token": access_token,
+        "access_token_expires_at": access_expires_at.isoformat().replace("+00:00", "Z"),
+        "refresh_token": raw_refresh,
+        "session_id": session.id,
+        "user": user_dict,
+    }
+
+
+def _verify_google_id_token(id_token: str) -> dict:
+    try:
+        resp = httpx.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": id_token},
+            timeout=8.0,
+        )
+    except Exception as exc:
+        raise AppError(502, "GOOGLE_AUTH_UNAVAILABLE", "Could not verify Google token right now.") from exc
+
+    if resp.status_code != 200:
+        raise AppError(401, "GOOGLE_TOKEN_INVALID", "Invalid or expired Google Sign-In token.")
+
+    info = resp.json()
+    settings = get_settings()
+    allowed_auds = [a.strip() for a in settings.google_client_ids.split(",") if a.strip()]
+    if allowed_auds and info.get("aud") not in allowed_auds:
+        raise AppError(401, "GOOGLE_AUDIENCE_MISMATCH", "Google token does not match this app's client ID.")
+    if str(info.get("email_verified", "")).lower() != "true" or not info.get("email"):
+        raise AppError(401, "GOOGLE_EMAIL_UNVERIFIED", "Your Google account email must be verified.")
+    return info
+
+
+@router.post("/google")
+def google_login(payload: GoogleLoginPayload, request: Request, db: Session = Depends(get_db)):
+    info = _verify_google_id_token(payload.id_token)
+    email = str(info["email"]).strip().lower()
+
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    if not user:
+        raise AppError(
+            404,
+            "USER_NOT_FOUND",
+            f"No Ashwin Coaching Center account is linked to {email}. Contact Admin to link your email or sign in with Mobile OTP.",
+        )
+    if user.status != "active":
+        raise AppError(403, "ACCOUNT_INACTIVE", "Account unavailable.")
+
+    data = _issue_user_session(
+        db,
+        user,
+        device_id=payload.device_id,
+        device_name=payload.device_name,
+        client_type=payload.client_type,
+        request=request,
+        audit_action="auth.google_login_succeeded",
+    )
+    return ok(data, request)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -117,52 +225,16 @@ def verify_otp(payload: OtpVerifyPayload, request: Request, db: Session = Depend
         raise AppError(403, "ACCOUNT_INACTIVE", "Account unavailable.")
 
     challenge.consumed_at = now
-    user.last_login_at = now
-    user_dict = serialize_user(db, user)
-
-    session = AuthSession(
-        user_id=user.id,
-        token_family_id=new_uuid7(),
-        client_type=payload.client_type,
+    data = _issue_user_session(
+        db,
+        user,
         device_id=payload.device_id,
         device_name=payload.device_name,
-        ip_address=request.client.host if request.client else None,
-        last_used_at=now,
-        expires_at=now + timedelta(days=settings.refresh_token_ttl_days),
-    )
-    db.add(session)
-    db.flush()
-
-    raw_refresh = generate_opaque_token()
-    db.add(RefreshToken(session_id=session.id, token_hash=hash_token(raw_refresh), expires_at=session.expires_at))
-
-    access_token, access_expires_at = create_access_token(
-        user_id=user.id,
-        session_id=session.id,
-        role_code=user_dict["role_code"],
-    )
-    write_audit(
-        db,
-        action="auth.otp_login_succeeded",
-        entity_type="auth_session",
-        entity_id=session.id,
-        actor=user,
-        actor_role=user_dict["role_code"],
+        client_type=payload.client_type,
         request=request,
-        after_json={"device_name": payload.device_name},
+        audit_action="auth.otp_login_succeeded",
     )
-    db.commit()
-
-    return ok(
-        {
-            "access_token": access_token,
-            "access_token_expires_at": access_expires_at.isoformat().replace("+00:00", "Z"),
-            "refresh_token": raw_refresh,
-            "session_id": session.id,
-            "user": user_dict,
-        },
-        request,
-    )
+    return ok(data, request)
 
 
 @router.post("/refresh")

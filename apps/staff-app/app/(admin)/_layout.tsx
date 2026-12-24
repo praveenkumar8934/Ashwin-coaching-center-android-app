@@ -49,6 +49,9 @@ export default function AdminTabLayout() {
       <Tabs.Screen name="announcements" options={{ href: null }} />
       <Tabs.Screen name="leaves" options={{ href: null }} />
       <Tabs.Screen name="fees" options={{ href: null }} />
+      <Tabs.Screen name="expenses" options={{ href: null }} />
+      <Tabs.Screen name="audit-logs" options={{ href: null }} />
+      <Tabs.Screen name="send-notification" options={{ href: null }} />
     </Tabs>
   );
 }

@@ -8,6 +8,7 @@ import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
+import { NotificationBell } from "@/components/NotificationBell";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function ParentDashboardScreen() {
@@ -28,8 +29,13 @@ export default function ParentDashboardScreen() {
         contentContainerStyle={styles.scroll}
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
       >
-        <Text style={styles.greeting}>Parent Portal</Text>
-        <Text style={styles.sub}>{t("switchChild")} to view attendance, fees & results</Text>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <View>
+            <Text style={styles.greeting}>Parent Portal</Text>
+            <Text style={styles.sub}>{t("switchChild")} to view attendance, fees & results</Text>
+          </View>
+          <NotificationBell />
+        </View>
 
         {isLoading ? (
           <>

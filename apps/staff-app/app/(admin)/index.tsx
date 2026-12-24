@@ -18,6 +18,7 @@ import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
+import { NotificationBell } from "@/components/NotificationBell";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function AdminDashboardScreen() {
@@ -39,9 +40,7 @@ export default function AdminDashboardScreen() {
             <Text style={styles.greeting}>{t("welcome")}, {user?.full_name.split(" ")[0]}</Text>
             <Text style={styles.sub}>{t("adminOverview")} · {user?.role_name}</Text>
           </View>
-          <TouchableOpacity style={styles.bellBtn} onPress={() => router.push("/notifications")}>
-            <Bell size={20} color={colors.primary} />
-          </TouchableOpacity>
+          <NotificationBell />
         </View>
 
         {/* Quick Actions — 100% wired to real Phase 4 routes */}

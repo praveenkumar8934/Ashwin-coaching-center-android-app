@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import * as Device from "expo-device";
+import * as WebBrowser from "expo-web-browser";
+import * as Google from "expo-auth-session/providers/google";
 import { Lock, Smartphone } from "lucide-react-native";
 import { normalizeIndianPhone } from "@coachingos/shared-utils";
 import { ALLOWED_STUDENT_APP_ROLES, api, getDashboardRouteForRole } from "@/services/api";
@@ -27,6 +29,8 @@ const DEV_ACCOUNTS = [
   { label: "Parent (Meera)", phone: "9820010007" },
 ];
 
+WebBrowser.maybeCompleteAuthSession();
+
 export default function StudentAppLoginScreen() {
   const t = useT();
   const sessionExpiredBanner = useAuthStore((s) => s.sessionExpiredBanner);
@@ -40,6 +44,71 @@ export default function StudentAppLoginScreen() {
   const [resendTimer, setResendTimer] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const googleConfigured = Boolean(
+    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID
+  );
+  const [googleRequest, googleResponse, promptGoogleAsync] = Google.useIdTokenAuthRequest({
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "not-configured",
+    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ?? "not-configured",
+    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? "not-configured",
+  });
+
+  useEffect(() => {
+    if (googleResponse?.type === "success") {
+      const idToken = googleResponse.params?.id_token;
+      if (idToken) {
+        void handleGoogleIdToken(idToken);
+      }
+    } else if (googleResponse?.type === "error") {
+      setError("Google Sign-In was cancelled or failed.");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [googleResponse]);
+
+  const completeSessionLogin = async (tokens: Awaited<ReturnType<typeof api.verifyOtp>>) => {
+    if (!ALLOWED_STUDENT_APP_ROLES.has(tokens.user.role_code)) {
+      try {
+        await api.logout(tokens.refresh_token, null);
+      } catch {
+        // ignore
+      }
+      await clearRefreshToken();
+      setStep("phone");
+      setOtpInput("");
+      setError(
+        `This app is for Students & Parents only. Your account role is "${tokens.user.role_name}" — please sign in using the Ashwin Coaching — Staff & Admin app.`
+      );
+      return;
+    }
+
+    await saveRefreshToken(tokens.refresh_token);
+    setSession({
+      user: tokens.user,
+      accessToken: tokens.access_token,
+      sessionId: tokens.session_id,
+    });
+    router.replace(getDashboardRouteForRole(tokens.user.role_code) as never);
+  };
+
+  const handleGoogleIdToken = async (idToken: string) => {
+    setError(null);
+    setLoading(true);
+    try {
+      const deviceId = await getOrCreateDeviceId();
+      const deviceName = Device.modelName ? `${Device.brand ?? ""} ${Device.modelName}`.trim() : "Android Device";
+      const tokens = await api.googleLogin({
+        id_token: idToken,
+        device_id: deviceId,
+        device_name: deviceName,
+      });
+      await completeSessionLogin(tokens);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Google login failed.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (resendTimer <= 0) return;
@@ -84,29 +153,7 @@ export default function StudentAppLoginScreen() {
         device_id: deviceId,
         device_name: deviceName,
       });
-
-      if (!ALLOWED_STUDENT_APP_ROLES.has(tokens.user.role_code)) {
-        try {
-          await api.logout(tokens.refresh_token, null);
-        } catch {
-          // ignore
-        }
-        await clearRefreshToken();
-        setStep("phone");
-        setOtpInput("");
-        setError(
-          `This app is for Students & Parents only. Your account role is "${tokens.user.role_name}" — please sign in using the Ashwin Coaching — Staff & Admin app.`
-        );
-        return;
-      }
-
-      await saveRefreshToken(tokens.refresh_token);
-      setSession({
-        user: tokens.user,
-        accessToken: tokens.access_token,
-        sessionId: tokens.session_id,
-      });
-      router.replace(getDashboardRouteForRole(tokens.user.role_code) as never);
+      await completeSessionLogin(tokens);
     } catch (e) {
       setError(e instanceof Error ? e.message : "OTP verification failed.");
     } finally {
@@ -163,6 +210,20 @@ export default function StudentAppLoginScreen() {
                 </View>
 
                 <PrimaryButton title={t("sendOtp")} onPress={() => handleRequestOtp()} loading={loading} style={{ marginTop: 18 }} />
+
+                <PrimaryButton
+                  title="Continue with Google"
+                  variant="outline"
+                  disabled={loading || !googleRequest}
+                  onPress={() => {
+                    if (!googleConfigured) {
+                      setError("Google Sign-In requires EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID / ANDROID_CLIENT_ID in .env.");
+                      return;
+                    }
+                    void promptGoogleAsync();
+                  }}
+                  style={{ marginTop: 10 }}
+                />
               </>
             ) : (
               <>

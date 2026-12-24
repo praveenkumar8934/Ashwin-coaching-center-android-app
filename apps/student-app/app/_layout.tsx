@@ -5,8 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
-import { router } from "expo-router";
 import { api } from "@/services/api";
+import { navigateFromNotification, useRealtimeNotifications } from "@/services/notifications";
+import { useAutoOtaUpdates } from "@/services/updates";
 import { getRefreshToken, getSavedLocale } from "@/services/storage/secure-store";
 import { useAuthStore } from "@/store/authStore";
 
@@ -32,6 +33,8 @@ const queryClient = new QueryClient({
 export default function RootLayout() {
   const setHydrated = useAuthStore((s) => s.setHydrated);
   const setLocale = useAuthStore((s) => s.setLocale);
+  useRealtimeNotifications(queryClient);
+  useAutoOtaUpdates();
 
   useEffect(() => {
     let mounted = true;
@@ -52,11 +55,14 @@ export default function RootLayout() {
     })();
 
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data as { student_id?: string };
-      if (data?.student_id) {
-        useAuthStore.getState().setActiveChildId(data.student_id);
-      }
-      router.push("/notifications");
+      const data = response.notification.request.content.data as {
+        entity_type?: string | null;
+        entity_id?: string | null;
+        category?: string | null;
+        student_id?: string | null;
+      };
+      const roleCode = useAuthStore.getState().user?.role_code;
+      navigateFromNotification(data ?? {}, roleCode);
     });
 
     return () => {

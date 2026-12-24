@@ -1,0 +1,404 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.deps import AuthContext, get_auth_context, require_roles, write_audit
+from app.core.exceptions import AppError
+from app.core.responses import ok
+from app.models import (
+    HomeworkAssignment,
+    HomeworkSubmission,
+    PracticeQuiz,
+    QuizAttempt,
+    QuizQuestion,
+    Student,
+    StudentDoubt,
+    StudyMaterial,
+)
+from app.routers.student_parent import _assert_student_or_parent_access
+from app.services.notifications import dispatch_notifications, resolve_batch_teacher_users
+
+router = APIRouter(prefix="/api/v1", tags=["Student Learning Features"])
+
+
+class HomeworkSubmitPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text_answer: str = Field(min_length=3, max_length=3000)
+
+
+class QuizAttemptPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    answers: dict[str, int]  # question_id -> selected option index
+
+
+class DoubtCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    subject_name: str = Field(min_length=2, max_length=80)
+    question: str = Field(min_length=5, max_length=1500)
+
+
+# ---------------------------------------------------------------------------
+# Homework
+# ---------------------------------------------------------------------------
+
+@router.get("/homework/student/{student_id}")
+def list_student_homework(
+    student_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    student = _assert_student_or_parent_access(db, ctx, student_id)
+    if not student.batch_id:
+        return ok([], request)
+
+    assignments = db.scalars(
+        select(HomeworkAssignment)
+        .where(HomeworkAssignment.batch_id == student.batch_id, HomeworkAssignment.status == "published")
+        .order_by(HomeworkAssignment.due_date.asc())
+    ).all()
+
+    subs = db.scalars(
+        select(HomeworkSubmission).where(HomeworkSubmission.student_id == student.id)
+    ).all()
+    sub_map = {s.homework_id: s for s in subs}
+
+    return ok(
+        [
+            {
+                "id": hw.id,
+                "subject_name": hw.subject_name,
+                "title": hw.title,
+                "due_date": hw.due_date.isoformat(),
+                "submission_status": sub_map[hw.id].status if hw.id in sub_map else "pending",
+                "text_answer": sub_map[hw.id].text_answer if hw.id in sub_map else None,
+                "score": float(sub_map[hw.id].score) if hw.id in sub_map and sub_map[hw.id].score is not None else None,
+                "feedback": sub_map[hw.id].feedback if hw.id in sub_map else None,
+            }
+            for hw in assignments
+        ],
+        request,
+    )
+
+
+@router.post("/homework/{homework_id}/submit", status_code=201)
+def submit_homework(
+    homework_id: str,
+    payload: HomeworkSubmitPayload,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    ctx: AuthContext = Depends(require_roles("student")),
+    db: Session = Depends(get_db),
+):
+    student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+    if not student:
+        raise AppError(404, "STUDENT_PROFILE_MISSING", "Student profile not found.")
+
+    hw = db.get(HomeworkAssignment, homework_id)
+    if not hw or hw.batch_id != student.batch_id:
+        raise AppError(404, "HOMEWORK_NOT_FOUND", "Homework assignment not found for your batch.")
+
+    existing = db.scalar(
+        select(HomeworkSubmission).where(
+            HomeworkSubmission.homework_id == hw.id,
+            HomeworkSubmission.student_id == student.id,
+        )
+    )
+    now = datetime.now(UTC)
+    if existing:
+        existing.text_answer = payload.text_answer.strip()
+        existing.submitted_at = now
+        existing.status = "submitted"
+        sub = existing
+    else:
+        sub = HomeworkSubmission(
+            homework_id=hw.id,
+            student_id=student.id,
+            text_answer=payload.text_answer.strip(),
+            submitted_at=now,
+            status="submitted",
+        )
+        db.add(sub)
+
+    write_audit(db, action="homework.submitted", entity_type="homework_assignment", entity_id=hw.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
+    dispatch_notifications(
+        db,
+        title=f"Homework Submitted: {hw.subject_name}",
+        body=f"{student.full_name} submitted \"{hw.title}\".",
+        category="assignment_submission",
+        severity="info",
+        recipients=resolve_batch_teacher_users(db, student.batch_id),
+        sender_id=ctx.user.id,
+        sender_name=student.full_name,
+        sender_role="student",
+        batch_id=student.batch_id,
+        entity_type="homework",
+        entity_id=hw.id,
+        background_tasks=background_tasks,
+    )
+    db.commit()
+    return ok({"homework_id": hw.id, "submission_status": sub.status, "text_answer": sub.text_answer}, request)
+
+
+# ---------------------------------------------------------------------------
+# Study Materials
+# ---------------------------------------------------------------------------
+
+@router.get("/materials/student/{student_id}")
+def list_student_materials(
+    student_id: str,
+    request: Request,
+    subject: str | None = Query(default=None),
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    student = _assert_student_or_parent_access(db, ctx, student_id)
+    if not student.batch_id:
+        return ok([], request)
+
+    stmt = select(StudyMaterial).where(StudyMaterial.batch_id == student.batch_id)
+    if subject and subject != "all":
+        stmt = stmt.where(func.lower(StudyMaterial.subject_name) == subject.strip().lower())
+
+    rows = db.scalars(stmt.order_by(StudyMaterial.published_at.desc())).all()
+    return ok(
+        [
+            {
+                "id": m.id,
+                "subject_name": m.subject_name,
+                "title": m.title,
+                "description": m.description,
+                "material_type": m.material_type,
+                "resource_url": m.resource_url,
+                "published_at": m.published_at.isoformat().replace("+00:00", "Z"),
+            }
+            for m in rows
+        ],
+        request,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Practice MCQ Quizzes
+# ---------------------------------------------------------------------------
+
+@router.get("/quizzes/student/{student_id}")
+def list_student_quizzes(
+    student_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    student = _assert_student_or_parent_access(db, ctx, student_id)
+    if not student.batch_id:
+        return ok([], request)
+
+    quizzes = db.scalars(
+        select(PracticeQuiz)
+        .where(PracticeQuiz.batch_id == student.batch_id, PracticeQuiz.is_published.is_(True))
+        .order_by(PracticeQuiz.created_at.desc())
+    ).all()
+
+    items = []
+    for q in quizzes:
+        q_count = db.scalar(select(func.count(QuizQuestion.id)).where(QuizQuestion.quiz_id == q.id)) or 0
+        attempts = db.scalars(
+            select(QuizAttempt)
+            .where(QuizAttempt.quiz_id == q.id, QuizAttempt.student_id == student.id)
+            .order_by(QuizAttempt.score.desc())
+        ).all()
+        items.append(
+            {
+                "id": q.id,
+                "subject_name": q.subject_name,
+                "title": q.title,
+                "duration_minutes": q.duration_minutes,
+                "question_count": int(q_count),
+                "attempts_count": len(attempts),
+                "best_score": attempts[0].score if attempts else None,
+            }
+        )
+    return ok(items, request)
+
+
+@router.get("/quizzes/{quiz_id}")
+def get_quiz_questions(
+    quiz_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("student", "teacher", "admin", "owner")),
+    db: Session = Depends(get_db),
+):
+    quiz = db.get(PracticeQuiz, quiz_id)
+    if not quiz:
+        raise AppError(404, "QUIZ_NOT_FOUND", "Quiz not found.")
+    if ctx.role_code == "student":
+        st = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+        if not st or st.batch_id != quiz.batch_id:
+            raise AppError(403, "PERMISSION_DENIED", "Quiz is not assigned to your batch.")
+
+    questions = db.scalars(select(QuizQuestion).where(QuizQuestion.quiz_id == quiz.id)).all()
+    return ok(
+        {
+            "id": quiz.id,
+            "subject_name": quiz.subject_name,
+            "title": quiz.title,
+            "duration_minutes": quiz.duration_minutes,
+            # Never expose correct_index before submission!
+            "questions": [
+                {
+                    "id": qq.id,
+                    "question_text": qq.question_text,
+                    "options": qq.options_json,
+                }
+                for qq in questions
+            ],
+        },
+        request,
+    )
+
+
+@router.post("/quizzes/{quiz_id}/attempt")
+def submit_quiz_attempt(
+    quiz_id: str,
+    payload: QuizAttemptPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("student")),
+    db: Session = Depends(get_db),
+):
+    student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+    if not student:
+        raise AppError(404, "STUDENT_PROFILE_MISSING", "Student profile not found.")
+    quiz = db.get(PracticeQuiz, quiz_id)
+    if not quiz or quiz.batch_id != student.batch_id:
+        raise AppError(404, "QUIZ_NOT_FOUND", "Quiz not found for your batch.")
+
+    questions = db.scalars(select(QuizQuestion).where(QuizQuestion.quiz_id == quiz.id)).all()
+    if not questions:
+        raise AppError(400, "QUIZ_EMPTY", "Quiz has no questions.")
+
+    score = 0
+    review = []
+    for qq in questions:
+        selected = payload.answers.get(qq.id, -1)
+        is_correct = selected == qq.correct_index
+        if is_correct:
+            score += 1
+        review.append(
+            {
+                "question_id": qq.id,
+                "question_text": qq.question_text,
+                "selected_index": selected,
+                "correct_index": qq.correct_index,
+                "is_correct": is_correct,
+                "explanation": qq.explanation,
+            }
+        )
+
+    attempt = QuizAttempt(
+        quiz_id=quiz.id,
+        student_id=student.id,
+        score=score,
+        total_questions=len(questions),
+    )
+    db.add(attempt)
+    db.commit()
+
+    return ok(
+        {
+            "attempt_id": attempt.id,
+            "score": score,
+            "total_questions": len(questions),
+            "accuracy_pct": round((score / len(questions)) * 100, 1),
+            "review": review,
+        },
+        request,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Student Doubts (Ask Teacher)
+# ---------------------------------------------------------------------------
+
+@router.get("/doubts/student/{student_id}")
+def list_student_doubts(
+    student_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    student = _assert_student_or_parent_access(db, ctx, student_id)
+    rows = db.scalars(
+        select(StudentDoubt)
+        .where(StudentDoubt.student_id == student.id)
+        .order_by(StudentDoubt.created_at.desc())
+    ).all()
+    return ok(
+        [
+            {
+                "id": d.id,
+                "subject_name": d.subject_name,
+                "question": d.question,
+                "answer": d.answer,
+                "answered_by_name": d.answered_by_name,
+                "status": d.status,
+                "created_at": d.created_at.isoformat().replace("+00:00", "Z"),
+            }
+            for d in rows
+        ],
+        request,
+    )
+
+
+@router.post("/doubts", status_code=201)
+def create_doubt(
+    payload: DoubtCreatePayload,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    ctx: AuthContext = Depends(require_roles("student")),
+    db: Session = Depends(get_db),
+):
+    student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+    if not student:
+        raise AppError(404, "STUDENT_PROFILE_MISSING", "Student profile not found.")
+    d = StudentDoubt(
+        student_id=student.id,
+        subject_name=payload.subject_name.strip(),
+        question=payload.question.strip(),
+        status="open",
+    )
+    db.add(d)
+    db.flush()
+    dispatch_notifications(
+        db,
+        title=f"New Student Doubt: {d.subject_name}",
+        body=f"{student.full_name}: {d.question[:100]}",
+        category="student_doubt",
+        severity="info",
+        recipients=resolve_batch_teacher_users(db, student.batch_id),
+        sender_id=ctx.user.id,
+        sender_name=student.full_name,
+        sender_role="student",
+        batch_id=student.batch_id,
+        entity_type="student_doubt",
+        entity_id=d.id,
+        background_tasks=background_tasks,
+    )
+    db.commit()
+    return ok(
+        {
+            "id": d.id,
+            "subject_name": d.subject_name,
+            "question": d.question,
+            "answer": None,
+            "answered_by_name": None,
+            "status": d.status,
+            "created_at": d.created_at.isoformat().replace("+00:00", "Z"),
+        },
+        request,
+    )
