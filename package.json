@@ -7,9 +7,10 @@
     "apps/*"
   ],
   "scripts": {
-    "mobile:start": "npm --workspace @coachingos/mobile run start",
-    "mobile:typecheck": "npm --workspace @coachingos/mobile run typecheck",
-    "mobile:test": "npm --workspace @coachingos/mobile run test",
+    "student:start": "npm --workspace @coachingos/student-app run start",
+    "staff:start": "npm --workspace @coachingos/staff-app run start",
+    "student:typecheck": "npm --workspace @coachingos/student-app run typecheck",
+    "staff:typecheck": "npm --workspace @coachingos/staff-app run typecheck",
     "generate:api-types": "npx openapi-typescript packages/api-client/openapi.json -o packages/api-client/src/generated/schema.d.ts"
   }
 }

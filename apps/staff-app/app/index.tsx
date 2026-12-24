@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
 import { Redirect } from "expo-router";
-import { GraduationCap } from "lucide-react-native";
 import { useAuthStore } from "@/store/authStore";
-import { getDashboardRouteForRole } from "@/services/api";
+import { ALLOWED_STAFF_APP_ROLES, getDashboardRouteForRole } from "@/services/api";
 import { hasSeenOnboarding } from "@/services/storage/secure-store";
 import { colors } from "@/theme/tokens";
 
@@ -23,17 +22,15 @@ export default function IndexGate() {
   if (!isHydrated || !checkedOnboarding) {
     return (
       <View style={styles.splash}>
-        <View style={styles.logoWrap}>
-          <GraduationCap size={44} color={colors.white} />
-        </View>
+        <Image source={require("../assets/images/logo.jpg")} style={styles.logo} resizeMode="contain" />
         <Text style={styles.brand}>Ashwin Coaching Center</Text>
-        <Text style={styles.sub}>Powered by CoachingOS</Text>
-        <ActivityIndicator color={colors.accent} style={{ marginTop: 28 }} />
+        <Text style={styles.sub}>Staff, Teacher & Management ERP</Text>
+        <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
       </View>
     );
   }
 
-  if (user) {
+  if (user && ALLOWED_STAFF_APP_ROLES.has(user.role_code)) {
     return <Redirect href={getDashboardRouteForRole(user.role_code) as never} />;
   }
 
@@ -47,28 +44,25 @@ export default function IndexGate() {
 const styles = StyleSheet.create({
   splash: {
     flex: 1,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
+    padding: 24,
   },
-  logoWrap: {
-    width: 84,
-    height: 84,
-    borderRadius: 24,
-    backgroundColor: "rgba(255,255,255,0.14)",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 18,
+  logo: {
+    width: 170,
+    height: 170,
+    marginBottom: 14,
   },
   brand: {
     fontSize: 22,
     fontWeight: "800",
-    color: colors.white,
-    letterSpacing: 0.2,
+    color: colors.primary,
   },
   sub: {
-    marginTop: 6,
+    marginTop: 4,
     fontSize: 13,
-    color: "rgba(255,255,255,0.75)",
+    fontWeight: "600",
+    color: colors.textSecondary,
   },
 });

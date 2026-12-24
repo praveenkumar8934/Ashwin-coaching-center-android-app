@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "11b20a56-8186-498a-887f-00ec808d6224"
+      }
+    },
+    "android": {
+      "package": "com.ashwincoachingcenter.app"
+    }
+  }
+}

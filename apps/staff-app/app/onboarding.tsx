@@ -1,31 +1,29 @@
 import React, { useState } from "react";
-import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { router } from "expo-router";
-import { Award, BellRing, ClipboardCheck, ShieldCheck } from "lucide-react-native";
+import { ClipboardCheck, IndianRupee, Users } from "lucide-react-native";
 import { PrimaryButton } from "@/components/ui/Primitives";
 import { markOnboardingDone } from "@/services/storage/secure-store";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 const SLIDES = [
   {
+    useLogo: true,
+    icon: Users,
+    title: "Staff & Management Portal",
+    body: "Official operations app for Owners, Admins, Accountants, Receptionists, and Teachers at Ashwin Coaching Center.",
+  },
+  {
+    useLogo: false,
     icon: ClipboardCheck,
-    title: "Live Attendance & Alerts",
-    body: "Teachers mark attendance in one tap. Parents get instant alerts whenever a student is absent or late.",
+    title: "1-Tap Offline-Ready Attendance",
+    body: "Teachers mark attendance in seconds with SQLite offline queue support and automatic parent absent alerts.",
   },
   {
-    icon: ShieldCheck,
-    title: "UPI Fees & Verified Receipts",
-    body: "Pay tuition securely online via Razorpay UPI with backend verification and downloadable digital receipts.",
-  },
-  {
-    icon: Award,
-    title: "Homework, Exams & Progress",
-    body: "Track timetables, study materials, test schedules, and published report cards in English or Hindi.",
-  },
-  {
-    icon: BellRing,
-    title: "Connected with CoachingOS",
-    body: "Always synced with Ashwin Coaching Center's live database across Owner, Teacher, Student & Parent roles.",
+    useLogo: false,
+    icon: IndianRupee,
+    title: "Admissions, Fees & Collections",
+    body: "Enroll students, convert enquiries, collect cash/UPI fees, and track daily & monthly collections live.",
   },
 ];
 
@@ -48,9 +46,13 @@ export default function OnboardingScreen() {
       </View>
 
       <View style={styles.center}>
-        <View style={styles.iconCircle}>
-          <Icon size={48} color={colors.primary} />
-        </View>
+        {slide.useLogo ? (
+          <Image source={require("../assets/images/logo.jpg")} style={styles.logo} resizeMode="contain" />
+        ) : (
+          <View style={styles.iconCircle}>
+            <Icon size={48} color={colors.primary} />
+          </View>
+        )}
         <Text style={styles.title}>{slide.title}</Text>
         <Text style={styles.body}>{slide.body}</Text>
 
@@ -72,10 +74,11 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background, padding: spacing.xxl },
+  root: { flex: 1, backgroundColor: colors.white, padding: spacing.xxl },
   top: { alignItems: "flex-end", paddingTop: 12 },
   skip: { fontSize: 14, fontWeight: "700", color: colors.textSecondary },
   center: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.lg },
+  logo: { width: 190, height: 190, marginBottom: 22 },
   iconCircle: {
     width: 112,
     height: 112,

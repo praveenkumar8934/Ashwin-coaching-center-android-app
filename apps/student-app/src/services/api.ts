@@ -12,7 +12,7 @@ import { useAuthStore } from "@/store/authStore";
 const apiUrl =
   process.env.EXPO_PUBLIC_API_URL ??
   (Constants.expoConfig?.extra?.apiUrl as string | undefined) ??
-  "http://192.168.1.100:8000";
+  "http://10.38.123.150:8000";
 
 export const api = createCoachingApiClient({
   baseUrl: apiUrl,
@@ -35,20 +35,10 @@ export const api = createCoachingApiClient({
   },
 });
 
+export const ALLOWED_STUDENT_APP_ROLES = new Set(["student", "parent"]);
+
 export function getDashboardRouteForRole(roleCode: string): string {
-  switch (roleCode) {
-    case "owner":
-    case "admin":
-    case "accountant":
-    case "receptionist":
-      return "/(admin)";
-    case "teacher":
-      return "/(teacher)";
-    case "student":
-      return "/(student)";
-    case "parent":
-      return "/(parent)";
-    default:
-      return "/(auth)/login";
-  }
+  if (roleCode === "student") return "/(student)";
+  if (roleCode === "parent") return "/(parent)";
+  return "/(auth)/login";
 }
