@@ -292,10 +292,13 @@ export default function App() {
                   ))}
                 </ul>
                 <a
-                  href="#enquiry"
-                  className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-white text-sm font-extrabold text-[#173B68] transition-colors hover:bg-slate-100 cursor-pointer"
+                  href="https://expo.dev/accounts/praveen_kumar_89/projects/ashwin-coaching-student/builds/e420b6a4-79fa-4d41-86fe-e929f59ffb6e"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-white text-sm font-extrabold text-[#173B68] transition-colors hover:bg-slate-100 cursor-pointer"
                 >
-                  Request Admission Callback
+                  Download Student App
+                  <ArrowRight className="h-4 w-4" />
                 </a>
               </div>
             </div>
@@ -669,6 +672,14 @@ export default function App() {
               <a href="#gallery" className="hover:text-white transition-colors">Toppers & Gallery</a>
               <a href="#notices" className="hover:text-white transition-colors">Notices & Calendar</a>
               <a href="#enquiry" className="hover:text-white transition-colors">Admission Enquiry</a>
+              <a
+                href="https://expo.dev/accounts/praveen_kumar_89/projects/ashwin-coaching-staff/builds/8fe9eeba-31b7-46fe-a8d0-c68dd887fc14"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-amber-300 font-semibold hover:text-amber-200 transition-colors"
+              >
+                Download Staff App →
+              </a>
             </div>
           </div>
         </div>
