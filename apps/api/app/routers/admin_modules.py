@@ -1,0 +1,866 @@
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.deps import AuthContext, require_roles, write_audit
+from app.core.exceptions import AppError
+from app.core.responses import ok
+from app.core.security import hash_password, normalize_indian_phone
+from app.models import (
+    AcademicEvent,
+    AuditLog,
+    Batch,
+    CommunicationLog,
+    Enquiry,
+    Exam,
+    ExamResult,
+    FeeInvoice,
+    FeeStructure,
+    GalleryItem,
+    Guardian,
+    HomeworkAssignment,
+    HomeworkSubmission,
+    InstituteProfile,
+    Notification,
+    Payment,
+    Role,
+    StaffProfile,
+    Student,
+    StudentAttendance,
+    StudentGuardian,
+    TeacherAttendance,
+    User,
+    UserRole,
+)
+
+router = APIRouter(prefix="/api/v1/admin", tags=["Admin 20-Module Control"])
+
+
+# ---------------------------------------------------------------------------
+# DTOs
+# ---------------------------------------------------------------------------
+
+class PromoteStudentsPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    student_ids: list[str] = Field(min_length=1)
+    next_grade_name: str = Field(min_length=1, max_length=60)
+    next_batch_id: str | None = None
+
+
+class ImportStudentsCsvPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    csv_text: str = Field(min_length=3)
+    default_grade_name: str = Field(default="Class 10", max_length=60)
+    default_batch_id: str | None = None
+
+
+class ParentCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str = Field(min_length=2, max_length=150)
+    phone: str = Field(min_length=10, max_length=20)
+    email: str | None = Field(default=None, max_length=255)
+    student_ids: list[str] = Field(default_factory=list)
+    relationship: str = Field(default="parent", max_length=30)
+
+
+class ParentUpdatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    phone: str | None = Field(default=None, min_length=10, max_length=20)
+    email: str | None = Field(default=None, max_length=255)
+    student_ids: list[str] | None = None
+    login_active: bool | None = None
+
+
+class TeacherAttendanceMarkPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    attendance_date: date
+    records: list[dict[str, str]]  # [{"teacher_staff_id": "...", "status": "present|absent|late|leave"}]
+
+
+class FeeStructureCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=2, max_length=150)
+    grade_name: str = Field(default="All", max_length=60)
+    batch_id: str | None = None
+    frequency: Literal["monthly", "quarterly", "yearly", "one_time"] = "monthly"
+    amount_paise: int = Field(gt=0)
+    late_fee_paise: int = Field(ge=0, default=0)
+    discount_paise: int = Field(ge=0, default=0)
+
+
+class BatchFeeAssignPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    batch_id: str
+    period_label: str = Field(min_length=2, max_length=80)
+    due_date: date
+    amount_paise: int = Field(gt=0)
+    discount_paise: int = Field(ge=0, default=0)
+
+
+class RefundPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    payment_id: str
+    reason: str = Field(min_length=2, max_length=200)
+
+
+class CommunicationCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recipient_name: str = Field(min_length=1, max_length=150)
+    recipient_phone: str = Field(min_length=5, max_length=30)
+    recipient_role: str = Field(default="parent", max_length=30)
+    channel: Literal["whatsapp", "call", "sms", "in_app"] = "whatsapp"
+    message: str = Field(default="", max_length=1000)
+
+
+class GalleryCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=2, max_length=180)
+    category: Literal["campus", "event", "topper", "achievement"] = "campus"
+    image_url: str = Field(min_length=4, max_length=500)
+    caption: str = Field(default="", max_length=500)
+
+
+class AcademicEventCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=2, max_length=180)
+    event_type: Literal["holiday", "exam", "ptm", "event", "fee_due"] = "event"
+    event_date: date
+    description: str = Field(default="", max_length=500)
+
+
+class UserStatusPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["active", "suspended", "deactivated"]
+
+
+class CreateStaffUserPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str = Field(min_length=2, max_length=150)
+    email: str = Field(min_length=4, max_length=255)
+    phone: str = Field(min_length=10, max_length=20)
+    password: str = Field(min_length=6, max_length=100)
+    role_code: Literal["admin", "teacher", "accountant", "receptionist"] = "admin"
+
+
+class InstituteSettingsPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=2, max_length=180)
+    support_phone: str | None = Field(default=None, min_length=10, max_length=20)
+    email: str | None = Field(default=None, max_length=255)
+    address: str | None = Field(default=None, max_length=255)
+    attendance_mode: Literal["session", "daily"] | None = None
+
+
+# ---------------------------------------------------------------------------
+# Module 2: Student Promotion & CSV Import/Export
+# ---------------------------------------------------------------------------
+
+@router.post("/students/promote")
+def promote_students(
+    payload: PromoteStudentsPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    updated = 0
+    for sid in payload.student_ids:
+        st = db.get(Student, sid)
+        if st:
+            st.grade_name = payload.next_grade_name.strip()
+            if payload.next_batch_id is not None:
+                st.batch_id = payload.next_batch_id or None
+            updated += 1
+    write_audit(db, action="students.promoted", entity_type="student", actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"count": updated, "next_grade": payload.next_grade_name})
+    db.commit()
+    return ok({"promoted_count": updated}, request)
+
+
+@router.post("/students/import-csv")
+def import_students_csv(
+    payload: ImportStudentsCsvPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    lines = [ln.strip() for ln in payload.csv_text.splitlines() if ln.strip()]
+    created = 0
+    year = date.today().year
+    base_count = (db.scalar(select(func.count(Student.id))) or 0) + 1
+    for idx, line in enumerate(lines):
+        if idx == 0 and "name" in line.lower():
+            continue
+        parts = [p.strip() for p in line.split(",")]
+        if not parts or len(parts[0]) < 2:
+            continue
+        full_name = parts[0]
+        grade_name = parts[1] if len(parts) > 1 and parts[1] else payload.default_grade_name
+        adm_no = f"ACC-{year}-{base_count + created:04d}"
+        st = Student(
+            admission_number=adm_no,
+            full_name=full_name,
+            grade_name=grade_name,
+            batch_id=payload.default_batch_id,
+            admission_date=date.today(),
+            status="active",
+        )
+        db.add(st)
+        created += 1
+    write_audit(db, action="students.imported_csv", entity_type="student", actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"created": created})
+    db.commit()
+    return ok({"imported_count": created}, request)
+
+
+@router.get("/students/export-csv")
+def export_students_csv(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        select(Student, Batch)
+        .outerjoin(Batch, Batch.id == Student.batch_id)
+        .order_by(Student.admission_number.asc())
+    ).all()
+    lines = ["AdmissionNo,FullName,Grade,Batch,Status,AdmissionDate"]
+    for st, b in rows:
+        bname = b.name if b else "Unassigned"
+        lines.append(f"{st.admission_number},{st.full_name},{st.grade_name},{bname},{st.status},{st.admission_date.isoformat()}")
+    return ok({"csv": "\n".join(lines), "count": len(rows)}, request)
+
+
+# ---------------------------------------------------------------------------
+# Module 4: Parent Management
+# ---------------------------------------------------------------------------
+
+@router.get("/parents")
+def list_parents(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "receptionist")),
+    db: Session = Depends(get_db),
+):
+    guardians = db.scalars(select(Guardian).order_by(Guardian.full_name.asc())).all()
+    items = []
+    for g in guardians:
+        u = db.get(User, g.user_id)
+        child_rows = db.execute(
+            select(Student, StudentGuardian.relationship)
+            .join(StudentGuardian, StudentGuardian.student_id == Student.id)
+            .where(StudentGuardian.guardian_id == g.id, StudentGuardian.is_active.is_(True))
+        ).all()
+        items.append({
+            "id": g.id,
+            "user_id": g.user_id,
+            "full_name": g.full_name,
+            "phone": g.phone,
+            "email": u.email if u else None,
+            "login_status": u.status if u else "inactive",
+            "children": [{"id": st.id, "full_name": st.full_name, "grade_name": st.grade_name, "relationship": rel} for st, rel in child_rows],
+        })
+    return ok(items, request)
+
+
+@router.post("/parents", status_code=201)
+def create_parent(
+    payload: ParentCreatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    norm_phone = normalize_indian_phone(payload.phone)
+    if not norm_phone:
+        raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit mobile number.")
+    u = db.scalar(select(User).where(User.phone == norm_phone))
+    if not u:
+        parent_role = db.scalar(select(Role).where(Role.code == "parent"))
+        u = User(phone=norm_phone, email=payload.email, full_name=payload.full_name.strip(), status="active")
+        db.add(u)
+        db.flush()
+        if parent_role:
+            db.add(UserRole(user_id=u.id, role_id=parent_role.id, is_active=True))
+    g = db.scalar(select(Guardian).where(Guardian.phone == norm_phone))
+    if not g:
+        g = Guardian(user_id=u.id, full_name=payload.full_name.strip(), phone=norm_phone)
+        db.add(g)
+        db.flush()
+    for sid in payload.student_ids:
+        if db.get(Student, sid):
+            exists = db.scalar(select(StudentGuardian).where(StudentGuardian.student_id == sid, StudentGuardian.guardian_id == g.id))
+            if not exists:
+                db.add(StudentGuardian(student_id=sid, guardian_id=g.id, relationship=payload.relationship, is_active=True))
+    write_audit(db, action="parent.created", entity_type="guardian", entity_id=g.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
+    db.commit()
+    return ok({"id": g.id, "full_name": g.full_name, "phone": g.phone}, request)
+
+
+@router.patch("/parents/{guardian_id}")
+def update_parent(
+    guardian_id: str,
+    payload: ParentUpdatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    g = db.get(Guardian, guardian_id)
+    if not g:
+        raise AppError(404, "PARENT_NOT_FOUND", "Parent not found.")
+    u = db.get(User, g.user_id)
+    if payload.full_name is not None:
+        g.full_name = payload.full_name.strip()
+        if u:
+            u.full_name = g.full_name
+    if payload.email is not None and u:
+        u.email = payload.email.strip().lower() or None
+    if payload.login_active is not None and u:
+        u.status = "active" if payload.login_active else "suspended"
+    if payload.student_ids is not None:
+        db.execute(delete(StudentGuardian).where(StudentGuardian.guardian_id == g.id))
+        for sid in payload.student_ids:
+            if db.get(Student, sid):
+                db.add(StudentGuardian(student_id=sid, guardian_id=g.id, relationship="parent", is_active=True))
+    db.commit()
+    return ok({"id": g.id, "full_name": g.full_name}, request)
+
+
+# ---------------------------------------------------------------------------
+# Module 5 & 7: Teacher Attendance & Attendance Shortage / Absent Alerts
+# ---------------------------------------------------------------------------
+
+@router.get("/teacher-attendance")
+def list_teacher_attendance(
+    request: Request,
+    attendance_date: date | None = Query(default=None),
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    target_date = attendance_date or date.today()
+    teachers = db.execute(
+        select(StaffProfile, User).join(User, User.id == StaffProfile.user_id).where(StaffProfile.is_teacher.is_(True)).order_by(User.full_name.asc())
+    ).all()
+    att_map = {
+        ta.teacher_staff_id: ta.status
+        for ta in db.scalars(select(TeacherAttendance).where(TeacherAttendance.attendance_date == target_date)).all()
+    }
+    items = [
+        {
+            "teacher_staff_id": sp.id,
+            "full_name": u.full_name,
+            "designation": sp.designation,
+            "status": att_map.get(sp.id, "present"),
+        }
+        for sp, u in teachers
+    ]
+    return ok({"date": target_date.isoformat(), "items": items}, request)
+
+
+@router.post("/teacher-attendance")
+def mark_teacher_attendance(
+    payload: TeacherAttendanceMarkPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    for rec in payload.records:
+        tid = rec.get("teacher_staff_id")
+        st = rec.get("status", "present")
+        if not tid:
+            continue
+        existing = db.scalar(select(TeacherAttendance).where(TeacherAttendance.teacher_staff_id == tid, TeacherAttendance.attendance_date == payload.attendance_date))
+        if existing:
+            existing.status = st
+            existing.marked_by_user_id = ctx.user.id
+        else:
+            db.add(TeacherAttendance(teacher_staff_id=tid, attendance_date=payload.attendance_date, status=st, marked_by_user_id=ctx.user.id))
+    db.commit()
+    return ok({"saved": len(payload.records)}, request)
+
+
+@router.get("/attendance/shortage")
+def attendance_shortage_report(
+    request: Request,
+    threshold: int = Query(default=75, ge=10, le=100),
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    students = db.scalars(select(Student).where(Student.status == "active")).all()
+    shortage = []
+    for st in students:
+        total = db.scalar(select(func.count(StudentAttendance.id)).where(StudentAttendance.student_id == st.id)) or 0
+        if total == 0:
+            continue
+        present = db.scalar(select(func.count(StudentAttendance.id)).where(StudentAttendance.student_id == st.id, StudentAttendance.status.in_(["present", "late", "excused"]))) or 0
+        pct = round((present / total) * 100, 1)
+        if pct < threshold:
+            shortage.append({"student_id": st.id, "full_name": st.full_name, "admission_number": st.admission_number, "grade_name": st.grade_name, "attendance_pct": pct, "present": int(present), "total": int(total)})
+    return ok(shortage, request)
+
+
+@router.post("/attendance/notify-absent")
+def notify_absent_parents(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    today = date.today()
+    absent_rows = db.scalars(select(StudentAttendance).where(StudentAttendance.attendance_date == today, StudentAttendance.status == "absent")).all()
+    notified = 0
+    for row in absent_rows:
+        st = db.get(Student, row.student_id)
+        if not st:
+            continue
+        guardians = db.scalars(select(Guardian).join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id).where(StudentGuardian.student_id == st.id)).all()
+        for g in guardians:
+            db.add(Notification(user_id=g.user_id, title="Absence Alert", body=f"{st.full_name} was marked absent today ({today.isoformat()}).", category="attendance", severity="warning", entity_type="student", entity_id=st.id))
+            notified += 1
+    db.commit()
+    return ok({"notified_count": notified}, request)
+
+
+# ---------------------------------------------------------------------------
+# Module 8: Fee Structures, Batch Invoices, Reminders & Refunds
+# ---------------------------------------------------------------------------
+
+@router.get("/fee-structures")
+def list_fee_structures(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(select(FeeStructure).order_by(FeeStructure.created_at.desc())).all()
+    return ok([
+        {
+            "id": r.id,
+            "title": r.title,
+            "grade_name": r.grade_name,
+            "batch_id": r.batch_id,
+            "frequency": r.frequency,
+            "amount_paise": r.amount_paise,
+            "late_fee_paise": r.late_fee_paise,
+            "discount_paise": r.discount_paise,
+        }
+        for r in rows
+    ], request)
+
+
+@router.post("/fee-structures", status_code=201)
+def create_fee_structure(
+    payload: FeeStructureCreatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
+    db: Session = Depends(get_db),
+):
+    fs = FeeStructure(
+        title=payload.title.strip(),
+        grade_name=payload.grade_name.strip(),
+        batch_id=payload.batch_id or None,
+        frequency=payload.frequency,
+        amount_paise=payload.amount_paise,
+        late_fee_paise=payload.late_fee_paise,
+        discount_paise=payload.discount_paise,
+    )
+    db.add(fs)
+    db.commit()
+    return ok({"id": fs.id, "title": fs.title}, request)
+
+
+@router.delete("/fee-structures/{structure_id}")
+def delete_fee_structure(
+    structure_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    fs = db.get(FeeStructure, structure_id)
+    if fs:
+        db.delete(fs)
+        db.commit()
+    return ok({"deleted": True}, request)
+
+
+@router.post("/fees/assign-batch")
+def assign_batch_fee(
+    payload: BatchFeeAssignPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
+    db: Session = Depends(get_db),
+):
+    students = db.scalars(select(Student).where(Student.batch_id == payload.batch_id, Student.status == "active")).all()
+    net = max(0, payload.amount_paise - payload.discount_paise)
+    base_count = (db.scalar(select(func.count(FeeInvoice.id))) or 0) + 1
+    created = 0
+    for idx, st in enumerate(students):
+        inv = FeeInvoice(
+            invoice_number=f"INV-{date.today().year}-{base_count + idx:05d}",
+            student_id=st.id,
+            period_label=payload.period_label.strip(),
+            due_date=payload.due_date,
+            total_paise=net,
+            paid_paise=0,
+            balance_paise=net,
+            status="issued",
+        )
+        db.add(inv)
+        created += 1
+    write_audit(db, action="fees.batch_assigned", entity_type="batch", entity_id=payload.batch_id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"invoices_created": created})
+    db.commit()
+    return ok({"invoices_created": created}, request)
+
+
+@router.post("/fees/send-reminders")
+def send_fee_due_reminders(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
+    db: Session = Depends(get_db),
+):
+    invs = db.scalars(select(FeeInvoice).where(FeeInvoice.balance_paise > 0, FeeInvoice.status.in_(["issued", "partially_paid", "overdue"]))).all()
+    sent = 0
+    for inv in invs:
+        st = db.get(Student, inv.student_id)
+        if not st:
+            continue
+        if st.user_id:
+            db.add(Notification(user_id=st.user_id, title="Fee Payment Reminder", body=f"Pending fee of ₹{inv.balance_paise // 100} for {inv.period_label} (Due {inv.due_date.isoformat()}).", category="fee", severity="warning", entity_type="fee_invoice", entity_id=inv.id))
+            sent += 1
+    db.commit()
+    return ok({"reminders_sent": sent}, request)
+
+
+@router.post("/fees/refund")
+def refund_payment(
+    payload: RefundPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    pay = db.get(Payment, payload.payment_id)
+    if not pay:
+        raise AppError(404, "PAYMENT_NOT_FOUND", "Payment not found.")
+    pay.status = "refunded"
+    inv = db.get(FeeInvoice, pay.invoice_id)
+    if inv:
+        inv.paid_paise = max(0, inv.paid_paise - pay.amount_paise)
+        inv.balance_paise = inv.total_paise - inv.paid_paise
+        inv.status = "issued" if inv.paid_paise == 0 else "partially_paid"
+    write_audit(db, action="fees.refunded", entity_type="payment", entity_id=pay.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"reason": payload.reason})
+    db.commit()
+    return ok({"refunded": True, "payment_id": pay.id}, request)
+
+
+# ---------------------------------------------------------------------------
+# Module 15: Reports & Analytics Summary
+# ---------------------------------------------------------------------------
+
+@router.get("/reports/summary")
+def reports_summary(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
+    db: Session = Depends(get_db),
+):
+    total_students = db.scalar(select(func.count(Student.id))) or 0
+    active_students = db.scalar(select(func.count(Student.id)).where(Student.status == "active")) or 0
+    total_att = db.scalar(select(func.count(StudentAttendance.id))) or 0
+    present_att = db.scalar(select(func.count(StudentAttendance.id)).where(StudentAttendance.status.in_(["present", "late", "excused"]))) or 0
+    att_pct = round((present_att / total_att) * 100, 1) if total_att > 0 else 100.0
+    collected_paise = db.scalar(select(func.coalesce(func.sum(Payment.amount_paise), 0)).where(Payment.status == "captured")) or 0
+    pending_paise = db.scalar(select(func.coalesce(func.sum(FeeInvoice.balance_paise), 0)).where(FeeInvoice.status.in_(["issued", "partially_paid", "overdue"]))) or 0
+    total_hw = db.scalar(select(func.count(HomeworkAssignment.id))) or 0
+    total_subs = db.scalar(select(func.count(HomeworkSubmission.id))) or 0
+    total_exams = db.scalar(select(func.count(Exam.id))) or 0
+    open_enquiries = db.scalar(select(func.count(Enquiry.id)).where(Enquiry.status.in_(["new", "pending_approval"]))) or 0
+
+    return ok({
+        "total_students": int(total_students),
+        "active_students": int(active_students),
+        "overall_attendance_pct": att_pct,
+        "collected_paise": int(collected_paise),
+        "pending_paise": int(pending_paise),
+        "total_homework": int(total_hw),
+        "total_submissions": int(total_subs),
+        "total_exams": int(total_exams),
+        "open_enquiries": int(open_enquiries),
+    }, request)
+
+
+# ---------------------------------------------------------------------------
+# Module 16: Communication Directory & History
+# ---------------------------------------------------------------------------
+
+@router.get("/directory")
+def communication_directory(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    teachers = db.execute(select(StaffProfile, User).join(User, User.id == StaffProfile.user_id).where(StaffProfile.is_teacher.is_(True))).all()
+    parents = db.scalars(select(Guardian).order_by(Guardian.full_name.asc()).limit(50)).all()
+    students = db.execute(select(Student, User).outerjoin(User, User.id == Student.user_id).where(Student.status == "active").limit(50)).all()
+    contacts = []
+    for sp, u in teachers:
+        contacts.append({"id": u.id, "name": u.full_name, "phone": u.phone, "role": "teacher", "subtitle": sp.designation})
+    for g in parents:
+        contacts.append({"id": g.id, "name": g.full_name, "phone": g.phone, "role": "parent", "subtitle": "Parent / Guardian"})
+    for st, u in students:
+        if u and u.phone:
+            contacts.append({"id": st.id, "name": st.full_name, "phone": u.phone, "role": "student", "subtitle": st.grade_name})
+    return ok(contacts, request)
+
+
+@router.get("/communications")
+def list_communications(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(select(CommunicationLog).order_by(CommunicationLog.created_at.desc()).limit(50)).all()
+    return ok([
+        {
+            "id": c.id,
+            "recipient_name": c.recipient_name,
+            "recipient_phone": c.recipient_phone,
+            "recipient_role": c.recipient_role,
+            "channel": c.channel,
+            "message": c.message,
+            "created_at": c.created_at.isoformat().replace("+00:00", "Z"),
+        }
+        for c in rows
+    ], request)
+
+
+@router.post("/communications", status_code=201)
+def log_communication(
+    payload: CommunicationCreatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    c = CommunicationLog(
+        recipient_name=payload.recipient_name.strip(),
+        recipient_phone=payload.recipient_phone.strip(),
+        recipient_role=payload.recipient_role,
+        channel=payload.channel,
+        message=payload.message.strip(),
+        sent_by_user_id=ctx.user.id,
+    )
+    db.add(c)
+    db.commit()
+    return ok({"id": c.id}, request)
+
+
+# ---------------------------------------------------------------------------
+# Module 17: Gallery & Toppers
+# ---------------------------------------------------------------------------
+
+@router.get("/gallery")
+def list_gallery(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher", "student", "parent")),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(select(GalleryItem).order_by(GalleryItem.created_at.desc())).all()
+    return ok([
+        {"id": g.id, "title": g.title, "category": g.category, "image_url": g.image_url, "caption": g.caption}
+        for g in rows
+    ], request)
+
+
+@router.post("/gallery", status_code=201)
+def create_gallery_item(
+    payload: GalleryCreatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    g = GalleryItem(title=payload.title.strip(), category=payload.category, image_url=payload.image_url.strip(), caption=payload.caption.strip())
+    db.add(g)
+    db.commit()
+    return ok({"id": g.id}, request)
+
+
+@router.delete("/gallery/{item_id}")
+def delete_gallery_item(
+    item_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    g = db.get(GalleryItem, item_id)
+    if g:
+        db.delete(g)
+        db.commit()
+    return ok({"deleted": True}, request)
+
+
+# ---------------------------------------------------------------------------
+# Module 18: Academic Calendar & Events
+# ---------------------------------------------------------------------------
+
+@router.get("/events")
+def list_events(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher", "student", "parent")),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(select(AcademicEvent).order_by(AcademicEvent.event_date.asc())).all()
+    return ok([
+        {"id": e.id, "title": e.title, "event_type": e.event_type, "event_date": e.event_date.isoformat(), "description": e.description}
+        for e in rows
+    ], request)
+
+
+@router.post("/events", status_code=201)
+def create_event(
+    payload: AcademicEventCreatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    e = AcademicEvent(title=payload.title.strip(), event_type=payload.event_type, event_date=payload.event_date, description=payload.description.strip())
+    db.add(e)
+    db.commit()
+    return ok({"id": e.id}, request)
+
+
+@router.delete("/events/{event_id}")
+def delete_event(
+    event_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    e = db.get(AcademicEvent, event_id)
+    if e:
+        db.delete(e)
+        db.commit()
+    return ok({"deleted": True}, request)
+
+
+# ---------------------------------------------------------------------------
+# Module 19: Admin & Access Control
+# ---------------------------------------------------------------------------
+
+@router.get("/users")
+def list_all_users(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        select(User, Role)
+        .join(UserRole, UserRole.user_id == User.id)
+        .join(Role, Role.id == UserRole.role_id)
+        .order_by(User.created_at.desc())
+        .limit(100)
+    ).all()
+    return ok([
+        {"id": u.id, "full_name": u.full_name, "email": u.email, "phone": u.phone, "role_code": r.code, "role_name": r.name, "status": u.status}
+        for u, r in rows
+    ], request)
+
+
+@router.patch("/users/{user_id}/status")
+def update_user_access_status(
+    user_id: str,
+    payload: UserStatusPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    u = db.get(User, user_id)
+    if not u:
+        raise AppError(404, "USER_NOT_FOUND", "User not found.")
+    u.status = payload.status
+    write_audit(db, action="user.access_updated", entity_type="user", entity_id=u.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"status": payload.status})
+    db.commit()
+    return ok({"id": u.id, "status": u.status}, request)
+
+
+@router.post("/users/create-admin", status_code=201)
+def create_staff_or_admin_user(
+    payload: CreateStaffUserPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    clean_email = payload.email.strip().lower()
+    if db.scalar(select(User.id).where(User.email == clean_email)):
+        raise AppError(409, "EMAIL_EXISTS", "An account with this email already exists.")
+    norm_phone = normalize_indian_phone(payload.phone)
+    if not norm_phone:
+        raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit mobile number.")
+    role = db.scalar(select(Role).where(Role.code == payload.role_code))
+    if not role:
+        raise AppError(404, "ROLE_NOT_FOUND", "Role not found.")
+    u = User(
+        full_name=payload.full_name.strip(),
+        email=clean_email,
+        phone=norm_phone,
+        password_hash=hash_password(payload.password),
+        status="active",
+    )
+    db.add(u)
+    db.flush()
+    db.add(UserRole(user_id=u.id, role_id=role.id, is_active=True))
+    write_audit(db, action="user.created_staff", entity_type="user", entity_id=u.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"role": payload.role_code})
+    db.commit()
+    return ok({"id": u.id, "email": u.email, "role_code": payload.role_code}, request)
+
+
+# ---------------------------------------------------------------------------
+# Module 20: Institute Settings
+# ---------------------------------------------------------------------------
+
+@router.get("/settings")
+def get_institute_settings(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    inst = db.get(InstituteProfile, 1)
+    if not inst:
+        inst = InstituteProfile(id=1, name="Ashwin Coaching Center", short_code="ACC", support_phone="+919820000000")
+        db.add(inst)
+        db.commit()
+    return ok({
+        "name": inst.name,
+        "short_code": inst.short_code,
+        "support_phone": inst.support_phone,
+        "email": inst.email,
+        "address": inst.address,
+        "attendance_mode": inst.attendance_mode,
+        "timezone": inst.timezone,
+        "currency": inst.currency,
+    }, request)
+
+
+@router.patch("/settings")
+def update_institute_settings(
+    payload: InstituteSettingsPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    inst = db.get(InstituteProfile, 1)
+    if not inst:
+        inst = InstituteProfile(id=1, name="Ashwin Coaching Center", short_code="ACC", support_phone="+919820000000")
+        db.add(inst)
+        db.flush()
+    if payload.name is not None:
+        inst.name = payload.name.strip()
+    if payload.support_phone is not None:
+        inst.support_phone = payload.support_phone.strip()
+    if payload.email is not None:
+        inst.email = payload.email.strip() or None
+    if payload.address is not None:
+        inst.address = payload.address.strip()
+    if payload.attendance_mode is not None:
+        inst.attendance_mode = payload.attendance_mode
+    write_audit(db, action="settings.updated", entity_type="institute_profile", entity_id="1", actor=ctx.user, actor_role=ctx.role_code, request=request)
+    db.commit()
+    return ok({"updated": True, "name": inst.name}, request)

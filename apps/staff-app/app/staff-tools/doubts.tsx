@@ -1,14 +1,17 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MessageSquareReply } from "lucide-react-native";
 import type { ManagedDoubtItem } from "@coachingos/shared-types";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function DoubtsInboxScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [activeDoubt, setActiveDoubt] = useState<ManagedDoubtItem | null>(null);
   const [answer, setAnswer] = useState("");
@@ -27,16 +30,16 @@ export default function DoubtsInboxScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><ArrowLeft size={20} color={colors.primary} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}><ArrowLeft size={20} color={palette.primary} /></TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Student Doubts Inbox</Text>
-          <Text style={styles.sub}>Answer questions from assigned students</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Student Doubts Inbox</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>Answer questions from assigned students</Text>
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}>
+      <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}>
         {isLoading ? <SkeletonBox height={100} /> : isError ? <ErrorState message={(error as Error).message} onRetry={refetch} /> : !data || data.length === 0 ? (
           <EmptyState title="No doubts yet" subtitle="Questions asked by students appear here." />
         ) : (
@@ -46,10 +49,10 @@ export default function DoubtsInboxScreen() {
                 <Badge label={`${d.student_name} · ${d.subject_name}`} tone="navy" />
                 <Badge label={d.status.toUpperCase()} tone={d.status === "answered" ? "green" : "amber"} />
               </View>
-              <Text style={styles.qText}>{d.question}</Text>
-              {d.answer ? <Text style={styles.ansText}>Reply: {d.answer}</Text> : null}
+              <Text style={[styles.qText, { color: palette.textPrimary }]}>{d.question}</Text>
+              {d.answer ? <Text style={[styles.ansText, { color: palette.success }]}>Reply: {d.answer}</Text> : null}
               <TouchableOpacity
-                style={styles.replyBtn}
+                style={[styles.replyBtn, { backgroundColor: palette.primary }]}
                 onPress={() => {
                   setActiveDoubt(d);
                   setAnswer(d.answer ?? "");
@@ -66,13 +69,13 @@ export default function DoubtsInboxScreen() {
       <Modal visible={Boolean(activeDoubt)} transparent animationType="slide" onRequestClose={() => setActiveDoubt(null)}>
         <View style={styles.backdrop}>
           <Card style={{ gap: 10 }}>
-            <Text style={styles.modalTitle}>Reply to {activeDoubt?.student_name}</Text>
-            <Text style={styles.sub}>{activeDoubt?.question}</Text>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Reply to {activeDoubt?.student_name}</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>{activeDoubt?.question}</Text>
             <TextInput
-              style={styles.textArea}
+              style={[styles.textArea, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]}
               multiline
               placeholder="Write a clear explanation…"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={palette.textMuted}
               value={answer}
               onChangeText={setAnswer}
             />

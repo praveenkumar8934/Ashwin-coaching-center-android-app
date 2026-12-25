@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Image, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { ClipboardCheck, IndianRupee, Users } from "lucide-react-native";
 import { PrimaryButton } from "@/components/ui/Primitives";

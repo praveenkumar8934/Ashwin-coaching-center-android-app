@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Alert, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, CloudOff, CloudUpload, Layers, Trash2 } from "lucide-react-native";
@@ -7,10 +8,13 @@ import { api } from "@/services/api";
 import { listPendingAttendanceDrafts, removePendingAttendanceDraft } from "@/services/storage/sqlite";
 import { syncPendingAttendanceDrafts } from "@/services/sync/attendanceSync";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
+import { HoldToConfirmButton } from "@/components/ui/Motion";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function TeacherAttendanceHubScreen() {
   const qc = useQueryClient();
+  const palette = useThemeColors();
   const [syncing, setSyncing] = useState(false);
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
@@ -44,7 +48,7 @@ export default function TeacherAttendanceHubScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
         refreshControl={
@@ -54,12 +58,12 @@ export default function TeacherAttendanceHubScreen() {
               void refetch();
               void refetchDrafts();
             }}
-            tintColor={colors.primary}
+            tintColor={palette.primary}
           />
         }
       >
-        <Text style={styles.title}>Attendance Register</Text>
-        <Text style={styles.sub}>Select an assigned batch for 1-tap attendance marking</Text>
+        <Text style={[styles.title, { color: palette.textPrimary }]}>Attendance Register</Text>
+        <Text style={[styles.sub, { color: palette.textSecondary }]}>Select an assigned batch for 1-tap attendance marking</Text>
 
         {drafts && drafts.length > 0 ? (
           <Card style={styles.offlineCard}>
@@ -76,14 +80,16 @@ export default function TeacherAttendanceHubScreen() {
                     {d.last_error ? ` — ${d.last_error}` : ""}
                   </Text>
                 </View>
-                <TouchableOpacity
-                  onPress={async () => {
+                <HoldToConfirmButton
+                  compact
+                  label="Hold Discard"
+                  holdingLabel="Discarding..."
+                  onConfirm={async () => {
                     await removePendingAttendanceDraft(d.id);
                     void refetchDrafts();
                   }}
-                >
-                  <Trash2 size={16} color={colors.error} />
-                </TouchableOpacity>
+                  icon={<Trash2 size={13} color={palette.error} />}
+                />
               </View>
             ))}
             <PrimaryButton title={syncing ? "Syncing…" : "Sync Pending Attendance"} loading={syncing} onPress={handleSync} />

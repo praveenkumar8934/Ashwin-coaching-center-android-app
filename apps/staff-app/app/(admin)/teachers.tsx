@@ -1,21 +1,71 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Phone, Plus } from "lucide-react-native";
+import { ArrowLeft, ChevronRight, Phone, Plus, Trash2, X } from "lucide-react-native";
+import type { TeacherItem } from "@coachingos/shared-types";
 import { formatPhoneDisplay, getInitials } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { HoldToConfirmButton } from "@/components/ui/Motion";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function TeachersScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [designation, setDesignation] = useState("Faculty");
+  const [selectedTeacher, setSelectedTeacher] = useState<TeacherItem | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editDesig, setEditDesig] = useState("");
+  const [editStatus, setEditStatus] = useState<"active" | "inactive">("active");
+  const [editBatchIds, setEditBatchIds] = useState<string[]>([]);
 
+  const { data: batches } = useQuery({ queryKey: ["batches"], queryFn: api.listBatches });
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({ queryKey: ["teachers"], queryFn: api.listTeachers });
+
+  const updateMut = useMutation({
+    mutationFn: () =>
+      api.updateTeacher(selectedTeacher!.id, {
+        full_name: editName.trim(),
+        phone: editPhone.trim(),
+        designation: editDesig.trim(),
+        status: editStatus,
+        batch_ids: editBatchIds,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["teachers"] });
+      void qc.invalidateQueries({ queryKey: ["batches"] });
+      setSelectedTeacher(null);
+      Alert.alert("Updated", "Teacher details and batch assignments saved.");
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => api.deleteTeacher(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["teachers"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
+      setSelectedTeacher(null);
+      Alert.alert("Removed", "Teacher has been removed.");
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
+
+  const openManageTeacher = (t: TeacherItem) => {
+    setSelectedTeacher(t);
+    setEditName(t.full_name);
+    setEditPhone(t.phone.replace(/^\+91/, ""));
+    setEditDesig(t.designation);
+    setEditStatus(t.status === "inactive" ? "inactive" : "active");
+    setEditBatchIds(t.assigned_batch_ids ?? []);
+  };
 
   const addMut = useMutation({
     mutationFn: api.createTeacher,
@@ -31,39 +81,102 @@ export default function TeachersScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><ArrowLeft size={20} color={colors.primary} /></TouchableOpacity>
-          <Text style={styles.title}>Teachers & Faculty</Text>
-          <TouchableOpacity onPress={() => setOpen(true)} style={styles.addBtn}><Plus size={16} color={colors.white} /><Text style={styles.addText}>Add</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}><ArrowLeft size={20} color={palette.primary} /></TouchableOpacity>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Teachers & Faculty</Text>
+          <TouchableOpacity onPress={() => setOpen(true)} style={[styles.addBtn, { backgroundColor: palette.primary }]}><Plus size={16} color={colors.white} /><Text style={styles.addText}>Add</Text></TouchableOpacity>
         </View>
 
         {isLoading ? <SkeletonBox height={100} /> : isError ? <ErrorState message={(error as Error).message} onRetry={refetch} /> : !data || data.length === 0 ? <EmptyState title="No teachers yet" subtitle="Add faculty members to assign batches." /> : (
           data.map((t) => (
-            <Card key={t.id} style={styles.card}>
-              <View style={styles.avatar}><Text style={styles.avatarText}>{getInitials(t.full_name)}</Text></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{t.full_name}</Text>
-                <Text style={styles.sub}>{t.employee_code} · {t.designation}</Text>
-                <Text style={styles.sub}><Phone size={11} color={colors.textMuted} /> {formatPhoneDisplay(t.phone)}</Text>
-              </View>
-              <Badge label={`${t.assigned_batches_count} batches`} tone="blue" />
-            </Card>
+            <TouchableOpacity key={t.id} activeOpacity={0.82} onPress={() => openManageTeacher(t)}>
+              <Card style={styles.card}>
+                <View style={[styles.avatar, { backgroundColor: palette.secondaryLight }]}><Text style={[styles.avatarText, { color: palette.secondary }]}>{getInitials(t.full_name)}</Text></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.name, { color: palette.textPrimary }]}>{t.full_name}</Text>
+                  <Text style={[styles.sub, { color: palette.textSecondary }]}>{t.employee_code} · {t.designation}</Text>
+                  <Text style={[styles.sub, { color: palette.textSecondary }]}><Phone size={11} color={palette.textMuted} /> {formatPhoneDisplay(t.phone)}</Text>
+                </View>
+                <View style={{ alignItems: "flex-end", gap: 4 }}>
+                  <Badge label={`${t.assigned_batches_count} batches`} tone="blue" />
+                  <Badge label={t.status.toUpperCase()} tone={t.status === "active" ? "green" : "red"} />
+                </View>
+                <ChevronRight size={16} color={palette.textMuted} />
+              </Card>
+            </TouchableOpacity>
           ))
         )}
       </ScrollView>
 
+      {/* Manage Teacher Modal */}
+      <Modal visible={Boolean(selectedTeacher)} transparent animationType="slide" onRequestClose={() => setSelectedTeacher(null)}>
+        <View style={styles.backdrop}>
+          <Card style={{ gap: 10, maxHeight: "86%" }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Control Teacher</Text>
+              <TouchableOpacity onPress={() => setSelectedTeacher(null)}><X size={20} color={palette.textMuted} /></TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ gap: 10 }}>
+              <Text style={[styles.label, { color: palette.textSecondary }]}>Full Name</Text>
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={editName} onChangeText={setEditName} />
+              <Text style={[styles.label, { color: palette.textSecondary }]}>Mobile Number</Text>
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} keyboardType="phone-pad" maxLength={10} value={editPhone} onChangeText={(v) => setEditPhone(v.replace(/\D/g, ""))} />
+              <Text style={[styles.label, { color: palette.textSecondary }]}>Subject / Designation</Text>
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={editDesig} onChangeText={setEditDesig} />
+              <Text style={[styles.label, { color: palette.textSecondary }]}>Status</Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {(["active", "inactive"] as const).map((st) => (
+                  <TouchableOpacity
+                    key={st}
+                    onPress={() => setEditStatus(st)}
+                    style={[styles.chip, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }, editStatus === st && { backgroundColor: st === "active" ? colors.success : colors.error, borderColor: st === "active" ? colors.success : colors.error }]}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: editStatus === st ? colors.white : palette.textPrimary }}>{st.toUpperCase()}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={[styles.label, { color: palette.textSecondary }]}>Assign Batches</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {(batches ?? []).map((b) => {
+                  const active = editBatchIds.includes(b.id);
+                  return (
+                    <TouchableOpacity
+                      key={b.id}
+                      onPress={() => setEditBatchIds((prev) => (prev.includes(b.id) ? prev.filter((x) => x !== b.id) : [...prev, b.id]))}
+                      style={[styles.chip, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }, active && { backgroundColor: palette.primary, borderColor: palette.primary }]}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: active ? colors.white : palette.textPrimary }}>{b.name}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+            <PrimaryButton title="Save Teacher Control" loading={updateMut.isPending} onPress={() => updateMut.mutate()} />
+            <View style={{ alignItems: "center", marginTop: 2 }}>
+              <HoldToConfirmButton
+                compact
+                label="Hold to Remove Teacher"
+                holdingLabel="Removing..."
+                onConfirm={() => selectedTeacher && deleteMut.mutate(selectedTeacher.id)}
+                icon={<Trash2 size={12} color={palette.error} />}
+              />
+            </View>
+          </Card>
+        </View>
+      </Modal>
+
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdrop}>
           <Card style={{ gap: 12 }}>
-            <Text style={styles.modalTitle}>Add Teacher</Text>
-            <TextInput style={styles.input} placeholder="Full name" placeholderTextColor={colors.textMuted} value={fullName} onChangeText={setFullName} />
-            <TextInput style={styles.input} placeholder="10-digit mobile number" placeholderTextColor={colors.textMuted} keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(v) => setPhone(v.replace(/\D/g, ""))} />
-            <TextInput style={styles.input} placeholder="Designation (e.g., Maths Faculty)" placeholderTextColor={colors.textMuted} value={designation} onChangeText={setDesignation} />
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Add Teacher</Text>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Full name" placeholderTextColor={palette.textMuted} value={fullName} onChangeText={setFullName} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="10-digit mobile number" placeholderTextColor={palette.textMuted} keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(v) => setPhone(v.replace(/\D/g, ""))} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Designation (e.g., Maths Faculty)" placeholderTextColor={palette.textMuted} value={designation} onChangeText={setDesignation} />
             <View style={{ flexDirection: "row", gap: 10 }}>
               <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
               <PrimaryButton title="Save" loading={addMut.isPending} onPress={() => addMut.mutate({ full_name: fullName, phone, designation })} style={{ flex: 1 }} />
@@ -90,5 +203,7 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.55)", justifyContent: "center", padding: 20 },
   modalTitle: { fontSize: 18, fontWeight: "800", color: colors.textPrimary },
+  label: { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: radii.full, borderWidth: 1 },
   input: { height: 46, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 12, color: colors.textPrimary },
 });

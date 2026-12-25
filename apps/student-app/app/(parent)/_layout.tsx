@@ -1,18 +1,21 @@
 import { Tabs } from "expo-router";
-import { BookOpen, CalendarCheck, CalendarDays, LayoutDashboard, User } from "lucide-react-native";
-import { colors } from "@/theme/tokens";
+import { BookOpen, CalendarCheck, LayoutDashboard, User } from "lucide-react-native";
+import { GlidingTabBar } from "@/components/ui/Motion";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function ParentTabLayout() {
+  const palette = useThemeColors();
   return (
     <Tabs
+      tabBar={(props) => <GlidingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         animation: "shift",
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
+        tabBarActiveTintColor: palette.primary,
+        tabBarInactiveTintColor: palette.textMuted,
         tabBarStyle: {
-          borderTopColor: colors.border,
-          backgroundColor: colors.surface,
+          borderTopColor: palette.border,
+          backgroundColor: palette.surface,
           height: 66,
           paddingBottom: 9,
           paddingTop: 5,
@@ -28,9 +31,9 @@ export default function ParentTabLayout() {
       <Tabs.Screen name="index" options={{ title: "Child", tabBarIcon: ({ color, size }) => <LayoutDashboard size={size} color={color} /> }} />
       <Tabs.Screen name="attendance" options={{ title: "Attendance", tabBarIcon: ({ color, size }) => <CalendarCheck size={size} color={color} /> }} />
       <Tabs.Screen name="academics" options={{ title: "Academics", tabBarIcon: ({ color, size }) => <BookOpen size={size} color={color} /> }} />
-      <Tabs.Screen name="leave" options={{ title: "Leave", tabBarIcon: ({ color, size }) => <CalendarDays size={size} color={color} /> }} />
       <Tabs.Screen name="account" options={{ title: "Profile", tabBarIcon: ({ color, size }) => <User size={size} color={color} /> }} />
-      <Tabs.Screen name="alerts" options={{ href: null }} />
+      <Tabs.Screen name="leave" options={{ href: null, tabBarItemStyle: { display: "none" } }} />
+      <Tabs.Screen name="alerts" options={{ href: null, tabBarItemStyle: { display: "none" } }} />
     </Tabs>
   );
 }

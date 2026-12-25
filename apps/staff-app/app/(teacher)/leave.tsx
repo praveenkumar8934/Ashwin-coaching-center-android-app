@@ -1,12 +1,15 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react-native";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function TeacherLeaveScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
@@ -31,17 +34,17 @@ export default function TeacherLeaveScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
           <View>
-            <Text style={styles.title}>Leave Requests</Text>
-            <Text style={styles.sub}>Track and submit faculty leave applications</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>Leave Requests</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>Track and submit faculty leave applications</Text>
           </View>
-          <TouchableOpacity style={styles.addBtn} onPress={() => setOpen(true)}>
+          <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.primary }]} onPress={() => setOpen(true)}>
             <Plus size={16} color={colors.white} />
             <Text style={styles.addText}>Apply</Text>
           </TouchableOpacity>
@@ -57,10 +60,10 @@ export default function TeacherLeaveScreen() {
           data.map((lr) => (
             <Card key={lr.id} style={{ gap: 6 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={styles.dates}>{lr.from_date} → {lr.to_date}</Text>
+                <Text style={[styles.dates, { color: palette.textPrimary }]}>{lr.from_date} → {lr.to_date}</Text>
                 <Badge label={lr.status} tone={lr.status === "approved" ? "green" : lr.status === "rejected" ? "red" : "amber"} />
               </View>
-              <Text style={styles.reason}>{lr.reason}</Text>
+              <Text style={[styles.reason, { color: palette.textSecondary }]}>{lr.reason}</Text>
             </Card>
           ))
         )}
@@ -69,13 +72,13 @@ export default function TeacherLeaveScreen() {
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdrop}>
           <Card style={{ gap: 12 }}>
-            <Text style={styles.modalTitle}>Apply for Leave</Text>
-            <Text style={styles.label}>From Date (YYYY-MM-DD)</Text>
-            <TextInput style={styles.input} value={fromDate} onChangeText={setFromDate} placeholder="2026-12-24" placeholderTextColor={colors.textMuted} />
-            <Text style={styles.label}>To Date (YYYY-MM-DD)</Text>
-            <TextInput style={styles.input} value={toDate} onChangeText={setToDate} placeholder="2026-12-24" placeholderTextColor={colors.textMuted} />
-            <Text style={styles.label}>Reason</Text>
-            <TextInput style={[styles.input, { height: 84, textAlignVertical: "top", paddingTop: 10 }]} value={reason} onChangeText={setReason} multiline placeholder="Reason for leave…" placeholderTextColor={colors.textMuted} />
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Apply for Leave</Text>
+            <Text style={[styles.label, { color: palette.textSecondary }]}>From Date (YYYY-MM-DD)</Text>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={fromDate} onChangeText={setFromDate} placeholder="2026-12-24" placeholderTextColor={palette.textMuted} />
+            <Text style={[styles.label, { color: palette.textSecondary }]}>To Date (YYYY-MM-DD)</Text>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={toDate} onChangeText={setToDate} placeholder="2026-12-24" placeholderTextColor={palette.textMuted} />
+            <Text style={[styles.label, { color: palette.textSecondary }]}>Reason</Text>
+            <TextInput style={[styles.input, { height: 84, textAlignVertical: "top", paddingTop: 10, borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={reason} onChangeText={setReason} multiline placeholder="Reason for leave…" placeholderTextColor={palette.textMuted} />
             <View style={{ flexDirection: "row", gap: 10 }}>
               <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
               <PrimaryButton title="Submit" loading={submitMut.isPending} onPress={() => submitMut.mutate({ from_date: fromDate, to_date: toDate, reason })} style={{ flex: 1 }} />

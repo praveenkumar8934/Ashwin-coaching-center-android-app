@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from math import ceil
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -31,6 +31,8 @@ from app.models import (
     Student,
     StudentAttendance,
     StudentGuardian,
+    TeacherRequest,
+    TimetableSlot,
     User,
     UserRole,
 )
@@ -57,7 +59,38 @@ class StudentUpdatePayload(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=150)
     grade_name: str | None = Field(default=None, min_length=1, max_length=60)
     batch_id: str | None = None
+    phone: str | None = None
     status: Literal["active", "inactive", "suspended", "graduated"] | None = None
+
+
+class BatchUpdatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    grade_name: str | None = Field(default=None, min_length=1, max_length=60)
+    batch_type: Literal["school_tuition", "competitive", "foundation", "crash_course"] | None = None
+    primary_teacher_id: str | None = None
+    status: Literal["active", "inactive"] | None = None
+
+
+class TeacherUpdatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    phone: str | None = Field(default=None, min_length=10, max_length=20)
+    email: str | None = Field(default=None, max_length=255)
+    designation: str | None = Field(default=None, min_length=2, max_length=80)
+    status: Literal["active", "inactive"] | None = None
+    batch_ids: list[str] | None = None
+
+
+class TimetableSlotCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    batch_id: str
+    subject_name: str = Field(min_length=1, max_length=80)
+    teacher_staff_id: str | None = None
+    room_name: str = Field(default="Room 1", min_length=1, max_length=40)
+    day_of_week: int = Field(ge=1, le=7)
+    start_time: str = Field(pattern=r"^\d{2}:\d{2}$")
+    end_time: str = Field(pattern=r"^\d{2}:\d{2}$")
 
 
 class StudentStatusPayload(BaseModel):
@@ -398,6 +431,92 @@ def get_student_detail(
     )
 
 
+@router.patch("/students/{student_id}")
+def update_student(
+    student_id: str,
+    payload: StudentUpdatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    student = db.get(Student, student_id)
+    if not student:
+        raise AppError(404, "STUDENT_NOT_FOUND", "Student not found.")
+
+    if payload.batch_id is not None:
+        if payload.batch_id == "":
+            student.batch_id = None
+        else:
+            batch = db.get(Batch, payload.batch_id)
+            if not batch:
+                raise AppError(404, "BATCH_NOT_FOUND", "Selected batch does not exist.")
+            student.batch_id = batch.id
+
+    if payload.full_name is not None:
+        student.full_name = payload.full_name.strip()
+        if student.user_id:
+            u = db.get(User, student.user_id)
+            if u:
+                u.full_name = student.full_name
+
+    if payload.grade_name is not None:
+        student.grade_name = payload.grade_name.strip()
+
+    if payload.status is not None:
+        student.status = payload.status
+
+    if payload.phone is not None and payload.phone.strip() and student.user_id:
+        norm_phone = normalize_indian_phone(payload.phone)
+        if not norm_phone:
+            raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit Indian mobile number.")
+        conflict = db.scalar(select(User.id).where(User.phone == norm_phone, User.id != student.user_id))
+        if conflict:
+            raise AppError(409, "PHONE_EXISTS", "Another account already uses this mobile number.")
+        u = db.get(User, student.user_id)
+        if u:
+            u.phone = norm_phone
+
+    write_audit(
+        db,
+        action="student.updated",
+        entity_type="student",
+        entity_id=student.id,
+        actor=ctx.user,
+        actor_role=ctx.role_code,
+        request=request,
+        after_json={"full_name": student.full_name, "grade_name": student.grade_name, "batch_id": student.batch_id, "status": student.status},
+    )
+    db.commit()
+    return ok({"id": student.id, "full_name": student.full_name, "grade_name": student.grade_name, "batch_id": student.batch_id, "status": student.status}, request)
+
+
+@router.delete("/students/{student_id}")
+def delete_student(
+    student_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    student = db.get(Student, student_id)
+    if not student:
+        raise AppError(404, "STUDENT_NOT_FOUND", "Student not found.")
+    name = student.full_name
+    adm = student.admission_number
+    db.delete(student)
+    write_audit(
+        db,
+        action="student.deleted",
+        entity_type="student",
+        entity_id=student_id,
+        actor=ctx.user,
+        actor_role=ctx.role_code,
+        request=request,
+        after_json={"admission_number": adm, "full_name": name},
+    )
+    db.commit()
+    return ok({"deleted": True, "id": student_id}, request)
+
+
 @router.patch("/students/{student_id}/status")
 def update_student_status(
     student_id: str,
@@ -529,13 +648,15 @@ def list_teachers(
         .where(StaffProfile.is_teacher.is_(True))
         .order_by(User.full_name.asc())
     ).all()
-    batch_counts = dict(
-        db.execute(
-            select(BatchSubject.teacher_staff_id, func.count(func.distinct(BatchSubject.batch_id)))
-            .where(BatchSubject.teacher_staff_id.is_not(None))
-            .group_by(BatchSubject.teacher_staff_id)
-        ).all()
-    )
+    bs_rows = db.execute(
+        select(BatchSubject.teacher_staff_id, BatchSubject.batch_id)
+        .where(BatchSubject.teacher_staff_id.is_not(None))
+    ).all()
+    batches_by_teacher: dict[str, set[str]] = {}
+    for tid, bid in bs_rows:
+        if tid:
+            batches_by_teacher.setdefault(tid, set()).add(bid)
+
     items = [
         {
             "id": sp.id,
@@ -545,12 +666,120 @@ def list_teachers(
             "phone": u.phone,
             "email": u.email,
             "designation": sp.designation,
-            "assigned_batches_count": int(batch_counts.get(sp.id, 0)),
+            "assigned_batches_count": len(batches_by_teacher.get(sp.id, set())),
+            "assigned_batch_ids": sorted(batches_by_teacher.get(sp.id, set())),
             "status": sp.status,
         }
         for sp, u in rows
     ]
     return ok(items, request)
+
+
+@router.patch("/batches/{batch_id}")
+def update_batch(
+    batch_id: str,
+    payload: BatchUpdatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    b = db.get(Batch, batch_id)
+    if not b:
+        raise AppError(404, "BATCH_NOT_FOUND", "Batch not found.")
+    if payload.name is not None:
+        b.name = payload.name.strip()
+    if payload.grade_name is not None:
+        b.grade_name = payload.grade_name.strip()
+    if payload.batch_type is not None:
+        b.batch_type = payload.batch_type
+    if payload.primary_teacher_id is not None:
+        b.primary_teacher_id = payload.primary_teacher_id or None
+    if payload.status is not None:
+        b.status = payload.status
+    write_audit(db, action="batch.updated", entity_type="batch", entity_id=b.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"name": b.name, "status": b.status})
+    db.commit()
+    return ok({"id": b.id, "name": b.name, "grade_name": b.grade_name, "status": b.status}, request)
+
+
+@router.delete("/batches/{batch_id}")
+def delete_batch(
+    batch_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    b = db.get(Batch, batch_id)
+    if not b:
+        raise AppError(404, "BATCH_NOT_FOUND", "Batch not found.")
+    db.delete(b)
+    write_audit(db, action="batch.deleted", entity_type="batch", entity_id=batch_id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"name": b.name})
+    db.commit()
+    return ok({"deleted": True, "id": batch_id}, request)
+
+
+@router.patch("/teachers/{teacher_id}")
+def update_teacher(
+    teacher_id: str,
+    payload: TeacherUpdatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    sp = db.get(StaffProfile, teacher_id)
+    if not sp:
+        raise AppError(404, "TEACHER_NOT_FOUND", "Teacher not found.")
+    u = db.get(User, sp.user_id)
+    if not u:
+        raise AppError(404, "USER_NOT_FOUND", "Teacher user account not found.")
+
+    if payload.full_name is not None:
+        u.full_name = payload.full_name.strip()
+    if payload.designation is not None:
+        sp.designation = payload.designation.strip()
+    if payload.email is not None:
+        u.email = payload.email.strip().lower() or None
+    if payload.phone is not None and payload.phone.strip():
+        norm_phone = normalize_indian_phone(payload.phone)
+        if not norm_phone:
+            raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit Indian mobile number.")
+        conflict = db.scalar(select(User.id).where(User.phone == norm_phone, User.id != u.id))
+        if conflict:
+            raise AppError(409, "PHONE_EXISTS", "Another account already uses this mobile number.")
+        u.phone = norm_phone
+    if payload.status is not None:
+        sp.status = payload.status
+        u.status = "active" if payload.status == "active" else "suspended"
+
+    if payload.batch_ids is not None:
+        db.execute(delete(BatchSubject).where(BatchSubject.teacher_staff_id == sp.id))
+        for bid in payload.batch_ids:
+            if db.get(Batch, bid):
+                db.add(BatchSubject(batch_id=bid, subject_name=sp.designation or "General", teacher_staff_id=sp.id))
+
+    write_audit(db, action="teacher.updated", entity_type="staff_profile", entity_id=sp.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"full_name": u.full_name, "designation": sp.designation, "status": sp.status})
+    db.commit()
+    return ok({"id": sp.id, "full_name": u.full_name, "designation": sp.designation, "status": sp.status}, request)
+
+
+@router.delete("/teachers/{teacher_id}")
+def delete_teacher(
+    teacher_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    sp = db.get(StaffProfile, teacher_id)
+    if not sp:
+        raise AppError(404, "TEACHER_NOT_FOUND", "Teacher not found.")
+    u = db.get(User, sp.user_id)
+    name = u.full_name if u else sp.employee_code
+    db.execute(delete(BatchSubject).where(BatchSubject.teacher_staff_id == sp.id))
+    db.delete(sp)
+    if u:
+        u.status = "deactivated"
+    write_audit(db, action="teacher.deleted", entity_type="staff_profile", entity_id=teacher_id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"full_name": name})
+    db.commit()
+    return ok({"deleted": True, "id": teacher_id}, request)
 
 
 @router.post("/teachers", status_code=201)
@@ -618,10 +847,17 @@ def list_enquiries(
     items = [
         {
             "id": e.id,
+            "user_id": e.user_id,
             "student_name": e.student_name,
             "phone": e.phone,
+            "email": e.email,
             "target_grade": e.target_grade,
+            "preferred_batch_id": e.preferred_batch_id,
+            "parent_name": e.parent_name,
+            "parent_phone": e.parent_phone,
+            "school_name": e.school_name,
             "status": e.status,
+            "rejection_reason": e.rejection_reason,
             "created_at": e.created_at.isoformat().replace("+00:00", "Z"),
         }
         for e in rows
@@ -652,29 +888,214 @@ def convert_enquiry(
     enquiry_id: str,
     payload: EnquiryConvertPayload,
     request: Request,
+    background_tasks: BackgroundTasks,
     ctx: AuthContext = Depends(require_roles("owner", "admin", "receptionist")),
     db: Session = Depends(get_db),
 ):
+    from app.services.notifications import dispatch_notifications
+
     e = db.get(Enquiry, enquiry_id)
     if not e:
         raise AppError(404, "ENQUIRY_NOT_FOUND", "Enquiry not found.")
     if e.status == "converted":
         raise AppError(409, "ALREADY_CONVERTED", "This enquiry is already converted.")
 
+    existing_student = db.scalar(select(Student).where(Student.user_id == e.user_id)) if e.user_id else None
+    if existing_student:
+        e.status = "converted"
+        db.commit()
+        return ok({"enquiry_id": e.id, "student_id": existing_student.id, "admission_number": existing_student.admission_number}, request)
+
+    chosen_batch_id = payload.batch_id or e.preferred_batch_id
+    if not chosen_batch_id:
+        match_batch = db.scalar(select(Batch).where(Batch.status == "active", Batch.grade_name == e.target_grade))
+        if not match_batch:
+            match_batch = db.scalar(select(Batch).where(Batch.status == "active"))
+        chosen_batch_id = match_batch.id if match_batch else None
+
     student = Student(
+        user_id=e.user_id,
         admission_number=_next_admission_number(db),
         full_name=e.student_name,
         grade_name=e.target_grade,
-        batch_id=payload.batch_id,
+        batch_id=chosen_batch_id,
         admission_date=date.today(),
         status="active",
     )
     db.add(student)
     e.status = "converted"
     db.flush()
+
+    if e.user_id:
+        dispatch_notifications(
+            db,
+            title="Admission Approved! 🎉",
+            body=f"Welcome {e.student_name}! Your admission ({student.admission_number}) is confirmed. Your Student App is now unlocked.",
+            category="announcement",
+            severity="success",
+            recipients=[(e.user_id, "student", student.id)],
+            sender_id=ctx.user.id,
+            sender_name=ctx.user.full_name,
+            sender_role=ctx.role_code,
+            batch_id=chosen_batch_id,
+            entity_type="admission_approved",
+            entity_id=student.id,
+            background_tasks=background_tasks,
+        )
+
     write_audit(db, action="enquiry.converted", entity_type="enquiry", entity_id=e.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"student_id": student.id, "admission_number": student.admission_number})
     db.commit()
     return ok({"enquiry_id": e.id, "student_id": student.id, "admission_number": student.admission_number}, request)
+
+
+@router.post("/enquiries/{enquiry_id}/reject")
+def reject_enquiry(
+    enquiry_id: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    reason: str = Query(default="Please contact coaching office for details."),
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "receptionist")),
+    db: Session = Depends(get_db),
+):
+    from app.services.notifications import dispatch_notifications
+
+    e = db.get(Enquiry, enquiry_id)
+    if not e:
+        raise AppError(404, "ENQUIRY_NOT_FOUND", "Enquiry not found.")
+    e.status = "rejected"
+    e.rejection_reason = reason.strip()
+    if e.user_id:
+        dispatch_notifications(
+            db,
+            title="Admission Request Update",
+            body=e.rejection_reason,
+            category="announcement",
+            severity="warning",
+            recipients=[(e.user_id, "student", None)],
+            sender_id=ctx.user.id,
+            sender_name=ctx.user.full_name,
+            sender_role=ctx.role_code,
+            entity_type="admission_rejected",
+            entity_id=e.id,
+            background_tasks=background_tasks,
+        )
+    db.commit()
+    return ok({"enquiry_id": e.id, "status": e.status}, request)
+
+
+@router.get("/teacher-requests")
+def list_teacher_requests(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(select(TeacherRequest).order_by(TeacherRequest.created_at.desc())).all()
+    return ok(
+        [
+            {
+                "id": tr.id,
+                "user_id": tr.user_id,
+                "full_name": tr.full_name,
+                "phone": tr.phone,
+                "email": tr.email,
+                "designation": tr.designation,
+                "subjects": tr.subjects,
+                "qualification": tr.qualification,
+                "experience_years": tr.experience_years,
+                "status": tr.status,
+                "rejection_reason": tr.rejection_reason,
+                "created_at": tr.created_at.isoformat().replace("+00:00", "Z"),
+            }
+            for tr in rows
+        ],
+        request,
+    )
+
+
+@router.post("/teacher-requests/{request_id}/approve")
+def approve_teacher_request(
+    request_id: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    from app.services.notifications import dispatch_notifications
+
+    tr = db.get(TeacherRequest, request_id)
+    if not tr:
+        raise AppError(404, "TEACHER_REQUEST_NOT_FOUND", "Teacher request not found.")
+    if tr.status == "approved":
+        raise AppError(409, "ALREADY_APPROVED", "This teacher request is already approved.")
+
+    sp = db.scalar(select(StaffProfile).where(StaffProfile.user_id == tr.user_id))
+    if not sp:
+        cnt = db.scalar(select(func.count(StaffProfile.id))) or 0
+        sp = StaffProfile(
+            user_id=tr.user_id,
+            employee_code=f"EMP-{cnt + 1:04d}",
+            designation=tr.designation or "Faculty",
+            is_teacher=True,
+            status="active",
+        )
+        db.add(sp)
+    else:
+        sp.status = "active"
+        sp.designation = tr.designation or sp.designation
+    tr.status = "approved"
+    db.flush()
+
+    dispatch_notifications(
+        db,
+        title="Teacher Access Approved! 🎉",
+        body=f"Welcome {tr.full_name}! Admin approved your teacher profile ({sp.employee_code}). Your Teacher Portal is now unlocked.",
+        category="announcement",
+        severity="success",
+        recipients=[(tr.user_id, "teacher", None)],
+        sender_id=ctx.user.id,
+        sender_name=ctx.user.full_name,
+        sender_role=ctx.role_code,
+        entity_type="teacher_approved",
+        entity_id=sp.id,
+        background_tasks=background_tasks,
+    )
+    write_audit(db, action="teacher_request.approved", entity_type="teacher_request", entity_id=tr.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
+    db.commit()
+    return ok({"request_id": tr.id, "staff_id": sp.id, "employee_code": sp.employee_code}, request)
+
+
+@router.post("/teacher-requests/{request_id}/reject")
+def reject_teacher_request(
+    request_id: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    reason: str = Query(default="Please contact Ashwin Coaching Admin office."),
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    from app.services.notifications import dispatch_notifications
+
+    tr = db.get(TeacherRequest, request_id)
+    if not tr:
+        raise AppError(404, "TEACHER_REQUEST_NOT_FOUND", "Teacher request not found.")
+    tr.status = "rejected"
+    tr.rejection_reason = reason.strip()
+    dispatch_notifications(
+        db,
+        title="Teacher Request Update",
+        body=tr.rejection_reason,
+        category="announcement",
+        severity="warning",
+        recipients=[(tr.user_id, "teacher", None)],
+        sender_id=ctx.user.id,
+        sender_name=ctx.user.full_name,
+        sender_role=ctx.role_code,
+        entity_type="teacher_rejected",
+        entity_id=tr.id,
+        background_tasks=background_tasks,
+    )
+    db.commit()
+    return ok({"request_id": tr.id, "status": tr.status}, request)
 
 
 # ---------------------------------------------------------------------------
@@ -793,3 +1214,85 @@ def review_leave(
     write_audit(db, action="leave.reviewed", entity_type="leave_request", entity_id=lr.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"status": payload.status})
     db.commit()
     return ok({"id": lr.id, "status": lr.status}, request)
+
+
+# ---------------------------------------------------------------------------
+# Timetable Management (Admin)
+# ---------------------------------------------------------------------------
+
+@router.get("/timetable")
+def list_timetable_slots(
+    request: Request,
+    batch_id: str | None = Query(default=None),
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    stmt = (
+        select(TimetableSlot, Batch, StaffProfile, User)
+        .join(Batch, Batch.id == TimetableSlot.batch_id)
+        .outerjoin(StaffProfile, StaffProfile.id == TimetableSlot.teacher_staff_id)
+        .outerjoin(User, User.id == StaffProfile.user_id)
+    )
+    if batch_id:
+        stmt = stmt.where(TimetableSlot.batch_id == batch_id)
+    rows = db.execute(stmt.order_by(TimetableSlot.day_of_week.asc(), TimetableSlot.start_time.asc())).all()
+    items = [
+        {
+            "id": slot.id,
+            "batch_id": slot.batch_id,
+            "batch_name": b.name,
+            "subject_name": slot.subject_name,
+            "teacher_staff_id": slot.teacher_staff_id,
+            "teacher_name": u.full_name if u else "TBA",
+            "room_name": slot.room_name,
+            "day_of_week": slot.day_of_week,
+            "start_time": slot.start_time.strftime("%H:%M"),
+            "end_time": slot.end_time.strftime("%H:%M"),
+        }
+        for slot, b, _sp, u in rows
+    ]
+    return ok(items, request)
+
+
+@router.post("/timetable", status_code=201)
+def create_timetable_slot(
+    payload: TimetableSlotCreatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    batch = db.get(Batch, payload.batch_id)
+    if not batch:
+        raise AppError(404, "BATCH_NOT_FOUND", "Batch not found.")
+    sh, sm = map(int, payload.start_time.split(":"))
+    eh, em = map(int, payload.end_time.split(":"))
+    slot = TimetableSlot(
+        batch_id=batch.id,
+        subject_name=payload.subject_name.strip(),
+        teacher_staff_id=payload.teacher_staff_id or None,
+        room_name=payload.room_name.strip(),
+        day_of_week=payload.day_of_week,
+        start_time=time(sh, sm),
+        end_time=time(eh, em),
+    )
+    db.add(slot)
+    db.flush()
+    write_audit(db, action="timetable.created", entity_type="timetable_slot", entity_id=slot.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"batch": batch.name, "subject": slot.subject_name})
+    db.commit()
+    return ok({"id": slot.id, "batch_id": slot.batch_id, "subject_name": slot.subject_name}, request)
+
+
+@router.delete("/timetable/{slot_id}")
+def delete_timetable_slot(
+    slot_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    slot = db.get(TimetableSlot, slot_id)
+    if not slot:
+        raise AppError(404, "SLOT_NOT_FOUND", "Timetable slot not found.")
+    db.delete(slot)
+    write_audit(db, action="timetable.deleted", entity_type="timetable_slot", entity_id=slot_id, actor=ctx.user, actor_role=ctx.role_code, request=request)
+    db.commit()
+    return ok({"deleted": True, "id": slot_id}, request)

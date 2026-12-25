@@ -1,12 +1,14 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus, Receipt, X } from "lucide-react-native";
 import { formatDateIST, formatINR } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 const CATEGORIES = ["Rent", "Salary", "Utilities", "Printing", "Maintenance", "Marketing", "Other"];
 const MODES: Array<{ key: "cash" | "upi" | "bank_transfer" | "card"; label: string }> = [
@@ -17,6 +19,7 @@ const MODES: Array<{ key: "cash" | "upi" | "bank_transfer" | "card"; label: stri
 ];
 
 export default function AdminExpensesScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [category, setCategory] = useState("Rent");
@@ -57,20 +60,20 @@ export default function AdminExpensesScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ArrowLeft size={20} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <ArrowLeft size={20} color={palette.primary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Expenses & Cashflow</Text>
-            <Text style={styles.sub}>Institute operational outgoings</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>Expenses & Cashflow</Text>
+            <Text style={[styles.sub, { color: palette.textMuted }]}>Institute operational outgoings</Text>
           </View>
-          <TouchableOpacity style={styles.addBtn} onPress={() => setModalOpen(true)}>
+          <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.primary }]} onPress={() => setModalOpen(true)}>
             <Plus size={18} color="#FFF" />
             <Text style={styles.addBtnText}>Log</Text>
           </TouchableOpacity>
@@ -92,7 +95,7 @@ export default function AdminExpensesScreen() {
               />
             </View>
 
-            <Text style={styles.sectionTitle}>Expense Ledger</Text>
+            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Expense Ledger</Text>
             {data.items.length === 0 ? (
               <EmptyState title="No expenses recorded" subtitle="Tap Log to record rent, printing, salaries, or utility bills." />
             ) : (
@@ -100,13 +103,13 @@ export default function AdminExpensesScreen() {
                 <Card key={item.id} style={styles.card}>
                   <View style={styles.rowBetween}>
                     <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={styles.desc}>{item.description}</Text>
-                      <Text style={styles.meta}>
+                      <Text style={[styles.desc, { color: palette.textPrimary }]}>{item.description}</Text>
+                      <Text style={[styles.meta, { color: palette.textMuted }]}>
                         {item.category} · {formatDateIST(item.expense_date)}
                       </Text>
                     </View>
                     <View style={{ alignItems: "flex-end", gap: 4 }}>
-                      <Text style={styles.amt}>{formatINR(item.amount_paise)}</Text>
+                      <Text style={[styles.amt, { color: palette.error }]}>{formatINR(item.amount_paise)}</Text>
                       <Badge label={item.payment_mode.replace("_", " ").toUpperCase()} tone="navy" />
                     </View>
                   </View>
@@ -119,45 +122,47 @@ export default function AdminExpensesScreen() {
 
       <Modal visible={modalOpen} animationType="slide" transparent>
         <View style={styles.backdrop}>
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { backgroundColor: palette.surface }]}>
             <View style={styles.rowBetween}>
-              <Text style={styles.sheetTitle}>Log Institute Expense</Text>
+              <Text style={[styles.sheetTitle, { color: palette.textPrimary }]}>Log Institute Expense</Text>
               <TouchableOpacity onPress={() => setModalOpen(false)}>
-                <X size={20} color={colors.textMuted} />
+                <X size={20} color={palette.textMuted} />
               </TouchableOpacity>
             </View>
 
-              <Text style={styles.label}>Category</Text>
+              <Text style={[styles.label, { color: palette.textPrimary }]}>Category</Text>
               <View style={styles.chips}>
                 {CATEGORIES.map((c) => (
-                  <TouchableOpacity key={c} style={[styles.chip, category === c && styles.chipActive]} onPress={() => setCategory(c)}>
-                    <Text style={[styles.chipText, category === c && styles.chipTextActive]}>{c}</Text>
+                  <TouchableOpacity key={c} style={[styles.chip, { backgroundColor: palette.background, borderColor: palette.border }, category === c && { backgroundColor: palette.primary, borderColor: palette.primary }]} onPress={() => setCategory(c)}>
+                    <Text style={[styles.chipText, { color: palette.textMuted }, category === c && styles.chipTextActive]}>{c}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
-            <Text style={styles.label}>Description</Text>
+            <Text style={[styles.label, { color: palette.textPrimary }]}>Description</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { backgroundColor: palette.background, borderColor: palette.border, color: palette.textPrimary }]}
               placeholder="e.g. Monthly classroom electricity bill"
+              placeholderTextColor={palette.textMuted}
               value={description}
               onChangeText={setDescription}
             />
 
-            <Text style={styles.label}>Amount (INR ₹)</Text>
+            <Text style={[styles.label, { color: palette.textPrimary }]}>Amount (INR ₹)</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { backgroundColor: palette.background, borderColor: palette.border, color: palette.textPrimary }]}
               placeholder="e.g. 4500"
+              placeholderTextColor={palette.textMuted}
               keyboardType="numeric"
               value={amountRupees}
               onChangeText={setAmountRupees}
             />
 
-            <Text style={styles.label}>Payment Mode</Text>
+            <Text style={[styles.label, { color: palette.textPrimary }]}>Payment Mode</Text>
             <View style={styles.chips}>
               {MODES.map((m) => (
-                <TouchableOpacity key={m.key} style={[styles.chip, paymentMode === m.key && styles.chipActive]} onPress={() => setPaymentMode(m.key)}>
-                  <Text style={[styles.chipText, paymentMode === m.key && styles.chipTextActive]}>{m.label}</Text>
+                <TouchableOpacity key={m.key} style={[styles.chip, { backgroundColor: palette.background, borderColor: palette.border }, paymentMode === m.key && { backgroundColor: palette.primary, borderColor: palette.primary }]} onPress={() => setPaymentMode(m.key)}>
+                  <Text style={[styles.chipText, { color: palette.textMuted }, paymentMode === m.key && styles.chipTextActive]}>{m.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>

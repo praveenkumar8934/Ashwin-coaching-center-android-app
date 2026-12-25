@@ -1,14 +1,17 @@
 import React from "react";
-import { SafeAreaView, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, Share2 } from "lucide-react-native";
 import { formatDateIST, formatINR } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function DigitalReceiptScreen() {
+  const palette = useThemeColors();
   const { receiptId } = useLocalSearchParams<{ receiptId: string }>();
 
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -26,16 +29,16 @@ export default function DigitalReceiptScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ArrowLeft size={20} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <ArrowLeft size={20} color={palette.primary} />
           </TouchableOpacity>
-          <Text style={styles.title}>Digital Receipt</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Digital Receipt</Text>
           {data ? (
-            <TouchableOpacity onPress={handleShare} style={styles.shareBtn}>
-              <Share2 size={18} color={colors.primary} />
+            <TouchableOpacity onPress={handleShare} style={[styles.shareBtn, { backgroundColor: palette.primaryLight }]}>
+              <Share2 size={18} color={palette.primary} />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -46,16 +49,16 @@ export default function DigitalReceiptScreen() {
           <ErrorState message={(error as Error).message} onRetry={refetch} />
         ) : data ? (
           <Card style={styles.receiptCard}>
-            <View style={styles.banner}>
-              <CheckCircle2 size={28} color={colors.success} />
-              <Text style={styles.instName}>{data.snapshot.institute_name}</Text>
-              <Text style={styles.rcpNo}>{data.receipt_number}</Text>
+            <View style={[styles.banner, { borderBottomColor: palette.border }]}>
+              <CheckCircle2 size={28} color={palette.success} />
+              <Text style={[styles.instName, { color: palette.primary }]}>{data.snapshot.institute_name}</Text>
+              <Text style={[styles.rcpNo, { color: palette.secondary }]}>{data.receipt_number}</Text>
               <Badge label="PAID & VERIFIED" tone="green" />
             </View>
 
-            <View style={styles.amtBox}>
-              <Text style={styles.amtLabel}>Amount Paid</Text>
-              <Text style={styles.amtVal}>{formatINR(data.amount_paise)}</Text>
+            <View style={[styles.amtBox, { backgroundColor: palette.successLight }]}>
+              <Text style={[styles.amtLabel, { color: palette.success }]}>Amount Paid</Text>
+              <Text style={[styles.amtVal, { color: palette.success }]}>{formatINR(data.amount_paise)}</Text>
             </View>
 
             <View style={styles.details}>
@@ -69,8 +72,8 @@ export default function DigitalReceiptScreen() {
                 ["Issued On", formatDateIST(data.issued_at)],
               ].map(([k, v]) => (
                 <View key={k} style={styles.dRow}>
-                  <Text style={styles.dKey}>{k}</Text>
-                  <Text style={styles.dVal}>{v}</Text>
+                  <Text style={[styles.dKey, { color: palette.textSecondary }]}>{k}</Text>
+                  <Text style={[styles.dVal, { color: palette.textPrimary }]}>{v}</Text>
                 </View>
               ))}
             </View>

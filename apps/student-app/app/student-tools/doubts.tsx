@@ -1,14 +1,17 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MessageCircleQuestion, Plus } from "lucide-react-native";
 import { formatDateIST } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function StudentDoubtsScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const { data: dash } = useQuery({ queryKey: ["dashboard", "student"], queryFn: api.getStudentDashboard });
   const studentId = dash?.student_id;
@@ -35,16 +38,16 @@ export default function StudentDoubtsScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <ArrowLeft size={20} color={colors.primary} />
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <ArrowLeft size={20} color={palette.secondary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Ask a Doubt</Text>
-          <Text style={styles.sub}>Get concept clarity directly from faculty</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Ask a Doubt</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>Get concept clarity directly from faculty</Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => setOpen(true)}>
+        <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.primary }]} onPress={() => setOpen(true)}>
           <Plus size={16} color={colors.white} />
           <Text style={styles.addText}>Ask</Text>
         </TouchableOpacity>
@@ -52,7 +55,7 @@ export default function StudentDoubtsScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         {isLoading ? (
           <SkeletonBox height={100} />
@@ -68,16 +71,16 @@ export default function StudentDoubtsScreen() {
                 <Badge label={d.status.toUpperCase()} tone={d.status === "answered" ? "green" : "amber"} />
               </View>
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <MessageCircleQuestion size={16} color={colors.primary} style={{ marginTop: 2 }} />
-                <Text style={styles.qText}>{d.question}</Text>
+                <MessageCircleQuestion size={16} color={palette.secondary} style={{ marginTop: 2 }} />
+                <Text style={[styles.qText, { color: palette.textPrimary }]}>{d.question}</Text>
               </View>
               {d.answer ? (
-                <View style={styles.ansBox}>
-                  <Text style={styles.ansBy}>{d.answered_by_name ?? "Faculty"} answered:</Text>
-                  <Text style={styles.ansBody}>{d.answer}</Text>
+                <View style={[styles.ansBox, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
+                  <Text style={[styles.ansBy, { color: palette.secondary }]}>{d.answered_by_name ?? "Faculty"} answered:</Text>
+                  <Text style={[styles.ansBody, { color: palette.textPrimary }]}>{d.answer}</Text>
                 </View>
               ) : null}
-              <Text style={styles.date}>{formatDateIST(d.created_at)}</Text>
+              <Text style={[styles.date, { color: palette.textMuted }]}>{formatDateIST(d.created_at)}</Text>
             </Card>
           ))
         )}

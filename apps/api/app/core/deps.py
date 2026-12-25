@@ -16,11 +16,14 @@ from app.models import (
     AuditLog,
     AuthSession,
     Batch,
+    Enquiry,
     Guardian,
     Role,
     RolePermission,
+    StaffProfile,
     Student,
     StudentGuardian,
+    TeacherRequest,
     User,
     UserRole,
 )
@@ -87,6 +90,57 @@ def serialize_user(db: Session, user: User) -> dict:
     perms = sorted({rp.permission.code for rp in role.role_permissions})
     linked_children = get_linked_children(db, user.id) if role.code == "parent" else []
 
+    profile_details: dict[str, str | None] | None = None
+    admission_status = "approved"
+    if role.code == "student":
+        active_st = db.scalar(select(Student).where(Student.user_id == user.id, Student.status == "active"))
+        latest_enq = db.scalar(
+            select(Enquiry).where(Enquiry.user_id == user.id).order_by(Enquiry.created_at.desc())
+        )
+        if active_st:
+            admission_status = "approved"
+            batch_obj = db.get(Batch, active_st.batch_id) if active_st.batch_id else None
+            profile_details = {
+                "grade_name": active_st.grade_name,
+                "admission_number": active_st.admission_number,
+                "batch_name": batch_obj.name if batch_obj else None,
+                "parent_name": latest_enq.parent_name if latest_enq else None,
+                "parent_phone": latest_enq.parent_phone if latest_enq else None,
+                "school_name": latest_enq.school_name if latest_enq else None,
+                "address": latest_enq.address if latest_enq else None,
+            }
+        else:
+            if latest_enq and latest_enq.status == "pending_approval":
+                admission_status = "pending_approval"
+            elif latest_enq and latest_enq.status == "rejected":
+                admission_status = "rejected"
+            else:
+                admission_status = "needs_profile"
+            if latest_enq:
+                profile_details = {
+                    "grade_name": latest_enq.target_grade,
+                    "parent_name": latest_enq.parent_name,
+                    "parent_phone": latest_enq.parent_phone,
+                    "school_name": latest_enq.school_name,
+                    "address": latest_enq.address,
+                }
+    elif role.code == "teacher":
+        active_sp = db.scalar(select(StaffProfile).where(StaffProfile.user_id == user.id, StaffProfile.status == "active"))
+        if active_sp:
+            admission_status = "approved"
+            profile_details = {
+                "designation": active_sp.designation,
+                "employee_code": active_sp.employee_code,
+            }
+        else:
+            latest_tr = db.scalar(select(TeacherRequest).where(TeacherRequest.user_id == user.id))
+            if latest_tr and latest_tr.status == "pending_approval":
+                admission_status = "pending_approval"
+            elif latest_tr and latest_tr.status == "rejected":
+                admission_status = "rejected"
+            else:
+                admission_status = "needs_profile"
+
     return {
         "id": user.id,
         "full_name": user.full_name,
@@ -97,8 +151,10 @@ def serialize_user(db: Session, user: User) -> dict:
         "data_scope": role.data_scope,
         "permissions": perms,
         "status": user.status,
+        "admission_status": admission_status,
         "preferred_language": user.preferred_language,
         "avatar_url": user.avatar_url,
+        "profile_details": profile_details,
         "linked_children": linked_children,
         "last_login_at": _as_utc(user.last_login_at).isoformat().replace("+00:00", "Z") if user.last_login_at else None,
     }

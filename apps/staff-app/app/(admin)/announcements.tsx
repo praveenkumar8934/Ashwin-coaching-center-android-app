@@ -1,14 +1,17 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus } from "lucide-react-native";
 import { formatDateIST } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function AnnouncementsScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -31,26 +34,26 @@ export default function AnnouncementsScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><ArrowLeft size={20} color={colors.primary} /></TouchableOpacity>
-          <Text style={styles.title}>Announcements</Text>
-          <TouchableOpacity onPress={() => setOpen(true)} style={styles.addBtn}><Plus size={16} color={colors.white} /><Text style={styles.addText}>Post</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}><ArrowLeft size={20} color={palette.primary} /></TouchableOpacity>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Announcements</Text>
+          <TouchableOpacity onPress={() => setOpen(true)} style={[styles.addBtn, { backgroundColor: palette.primary }]}><Plus size={16} color={colors.white} /><Text style={styles.addText}>Post</Text></TouchableOpacity>
         </View>
 
         {isLoading ? <SkeletonBox height={100} /> : isError ? <ErrorState message={(error as Error).message} onRetry={refetch} /> : !data || data.length === 0 ? <EmptyState title="No announcements" subtitle="Post updates for students, parents, and staff." /> : (
           data.map((a) => (
             <Card key={a.id} style={{ gap: 6 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={[styles.name, { flex: 1 }]}>{a.title}</Text>
+                <Text style={[styles.name, { flex: 1, color: palette.textPrimary }]}>{a.title}</Text>
                 <Badge label={a.priority} tone={a.priority === "urgent" ? "red" : a.priority === "important" ? "amber" : "blue"} />
               </View>
-              <Text style={styles.body}>{a.body}</Text>
-              <Text style={styles.date}>{formatDateIST(a.published_at)}</Text>
+              <Text style={[styles.body, { color: palette.textSecondary }]}>{a.body}</Text>
+              <Text style={[styles.date, { color: palette.textMuted }]}>{formatDateIST(a.published_at)}</Text>
             </Card>
           ))
         )}
@@ -59,13 +62,13 @@ export default function AnnouncementsScreen() {
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdrop}>
           <Card style={{ gap: 12 }}>
-            <Text style={styles.modalTitle}>Broadcast Announcement</Text>
-            <TextInput style={styles.input} placeholder="Title" placeholderTextColor={colors.textMuted} value={title} onChangeText={setTitle} />
-            <TextInput style={[styles.input, { height: 96, textAlignVertical: "top", paddingTop: 10 }]} placeholder="Message body..." placeholderTextColor={colors.textMuted} multiline value={body} onChangeText={setBody} />
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Broadcast Announcement</Text>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Title" placeholderTextColor={palette.textMuted} value={title} onChangeText={setTitle} />
+            <TextInput style={[styles.input, { height: 96, textAlignVertical: "top", paddingTop: 10, borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Message body..." placeholderTextColor={palette.textMuted} multiline value={body} onChangeText={setBody} />
             <View style={{ flexDirection: "row", gap: 8 }}>
               {(["normal", "important", "urgent"] as const).map((p) => (
-                <TouchableOpacity key={p} style={[styles.pChip, priority === p && styles.pChipActive]} onPress={() => setPriority(p)}>
-                  <Text style={[styles.pText, priority === p && { color: colors.white }]}>{p}</Text>
+                <TouchableOpacity key={p} style={[styles.pChip, { backgroundColor: palette.surfaceAlt }, priority === p && { backgroundColor: palette.primary }]} onPress={() => setPriority(p)}>
+                  <Text style={[styles.pText, { color: palette.textSecondary }, priority === p && { color: colors.white }]}>{p}</Text>
                 </TouchableOpacity>
               ))}
             </View>

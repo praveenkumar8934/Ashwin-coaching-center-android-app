@@ -9,6 +9,7 @@ class OtpRequestPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     phone: str = Field(min_length=10, max_length=20)
     purpose: Literal["login", "password_reset"] = "login"
+    allow_student_signup: bool = False
 
 
 class OtpVerifyPayload(BaseModel):
@@ -22,10 +23,69 @@ class OtpVerifyPayload(BaseModel):
 
 class GoogleLoginPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    id_token: str = Field(min_length=20, max_length=4096)
+    id_token: str | None = Field(default=None, min_length=20, max_length=4096)
+    access_token: str | None = Field(default=None, min_length=20, max_length=4096)
     device_id: str = Field(min_length=4, max_length=120)
     device_name: str = Field(default="Android Device", max_length=150)
     client_type: Literal["mobile", "web"] = "mobile"
+
+
+class NeonGoogleExchangePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=20, max_length=4096)
+    device_id: str = Field(min_length=4, max_length=120)
+    device_name: str = Field(default="Android Device", max_length=150)
+    client_type: Literal["mobile", "web"] = "mobile"
+    allow_student_signup: bool = False
+    allow_teacher_signup: bool = False
+
+
+class EmailLoginPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: EmailStr
+    password: str = Field(min_length=6, max_length=128)
+    device_id: str = Field(min_length=4, max_length=120)
+    device_name: str = Field(default="Android Device", max_length=150)
+    client_type: Literal["mobile", "web"] = "mobile"
+
+
+class EmailRegisterPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str = Field(min_length=2, max_length=150)
+    email: EmailStr
+    password: str = Field(min_length=6, max_length=128)
+    phone: str | None = Field(default=None, max_length=20)
+    account_role: Literal["student", "teacher"] = "student"
+    target_grade: str | None = Field(default=None, max_length=60)
+    preferred_batch_id: str | None = None
+    parent_name: str | None = Field(default=None, max_length=150)
+    parent_phone: str | None = Field(default=None, max_length=20)
+    school_name: str | None = Field(default=None, max_length=150)
+    device_id: str = Field(min_length=4, max_length=120)
+    device_name: str = Field(default="Android Device", max_length=150)
+    client_type: Literal["mobile", "web"] = "mobile"
+
+
+class TeacherSelfProfilePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str = Field(min_length=2, max_length=150)
+    phone: str = Field(min_length=10, max_length=20)
+    designation: str = Field(default="Faculty", min_length=2, max_length=80)
+    subjects: str = Field(min_length=2, max_length=200)
+    qualification: str | None = Field(default=None, max_length=150)
+    experience_years: str | None = Field(default=None, max_length=40)
+
+
+class StudentSelfProfilePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str = Field(min_length=2, max_length=150)
+    target_grade: str = Field(min_length=1, max_length=60)
+    phone: str = Field(min_length=10, max_length=20)
+    preferred_batch_id: str | None = None
+    parent_name: str | None = Field(default=None, max_length=150)
+    parent_phone: str | None = Field(default=None, max_length=20)
+    school_name: str | None = Field(default=None, max_length=150)
+    address: str | None = Field(default=None, max_length=500)
 
 
 class RefreshPayload(BaseModel):
@@ -56,7 +116,21 @@ class ProfileUpdatePayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     full_name: str | None = Field(default=None, min_length=2, max_length=150)
     email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=20)
     preferred_language: Literal["en", "hi"] | None = None
+    avatar_url: str | None = Field(default=None, max_length=300000)
+    grade_name: str | None = Field(default=None, max_length=60)
+    parent_name: str | None = Field(default=None, max_length=150)
+    parent_phone: str | None = Field(default=None, max_length=20)
+    school_name: str | None = Field(default=None, max_length=150)
+    address: str | None = Field(default=None, max_length=500)
+    designation: str | None = Field(default=None, max_length=120)
+
+
+class ChangePasswordPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current_password: str = Field(min_length=4, max_length=128)
+    new_password: str = Field(min_length=6, max_length=128)
 
 
 class RegisterDevicePayload(BaseModel):

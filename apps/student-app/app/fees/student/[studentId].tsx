@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Banknote, CreditCard, FileText, Smartphone } from "lucide-react-native";
@@ -9,8 +10,10 @@ import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
 import { colors, radii, spacing } from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function StudentFeesScreen() {
+  const palette = useThemeColors();
   const { studentId } = useLocalSearchParams<{ studentId: string }>();
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
@@ -85,18 +88,18 @@ export default function StudentFeesScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ArrowLeft size={20} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <ArrowLeft size={20} color={palette.primary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>{data ? data.full_name : "Fees & Receipts"}</Text>
-            <Text style={styles.sub}>{data ? `${data.admission_number} · Fee Ledger` : "Loading…"}</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>{data ? data.full_name : "Fees & Receipts"}</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>{data ? `${data.admission_number} · Fee Ledger` : "Loading…"}</Text>
           </View>
         </View>
 
@@ -121,7 +124,7 @@ export default function StudentFeesScreen() {
               />
             </View>
 
-            <Text style={styles.secTitle}>Invoices</Text>
+            <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Invoices</Text>
             {data.invoices.length === 0 ? (
               <Card><EmptyState title="No invoices" subtitle="Fee invoices will appear here once generated." /></Card>
             ) : (
@@ -131,8 +134,8 @@ export default function StudentFeesScreen() {
                   <Card key={inv.id} style={{ gap: 10 }}>
                     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                       <View>
-                        <Text style={styles.invTitle}>{inv.period_label}</Text>
-                        <Text style={styles.invSub}>{inv.invoice_number} · Due {inv.due_date}</Text>
+                        <Text style={[styles.invTitle, { color: palette.textPrimary }]}>{inv.period_label}</Text>
+                        <Text style={[styles.invSub, { color: palette.textSecondary }]}>{inv.invoice_number} · Due {inv.due_date}</Text>
                       </View>
                       <Badge
                         label={inv.status.replace("_", " ").toUpperCase()}
@@ -141,8 +144,8 @@ export default function StudentFeesScreen() {
                     </View>
 
                     <View style={styles.amtRow}>
-                      <Text style={styles.amtLabel}>Total: {formatINR(inv.total_paise)}</Text>
-                      <Text style={styles.amtBal}>Balance: {formatINR(inv.balance_paise)}</Text>
+                      <Text style={[styles.amtLabel, { color: palette.textSecondary }]}>Total: {formatINR(inv.total_paise)}</Text>
+                      <Text style={[styles.amtBal, { color: palette.textPrimary }]}>Balance: {formatINR(inv.balance_paise)}</Text>
                     </View>
 
                     {hasBalance ? (
@@ -184,7 +187,7 @@ export default function StudentFeesScreen() {
               })
             )}
 
-            <Text style={styles.secTitle}>Payment History & Digital Receipts</Text>
+            <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Payment History & Digital Receipts</Text>
             <Card>
               {data.payments.length === 0 ? (
                 <EmptyState title="No payments yet" subtitle="Completed transactions and receipts appear here." />
@@ -192,14 +195,14 @@ export default function StudentFeesScreen() {
                 data.payments.map((p, idx) => (
                   <TouchableOpacity
                     key={p.id}
-                    style={[styles.payRow, idx > 0 && styles.payBorder]}
+                    style={[styles.payRow, idx > 0 && [styles.payBorder, { borderTopColor: palette.border }]]}
                     disabled={!p.receipt_id}
                     onPress={() => p.receipt_id && router.push(`/fees/receipt/${p.receipt_id}`)}
                   >
-                    <FileText size={18} color={colors.primary} style={{ marginRight: 10 }} />
+                    <FileText size={18} color={palette.primary} style={{ marginRight: 10 }} />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.invTitle}>{formatINR(p.amount_paise)} · {p.payment_mode.toUpperCase()}</Text>
-                      <Text style={styles.invSub}>{p.receipt_number ?? p.payment_reference} · {formatDateIST(p.paid_at)}</Text>
+                      <Text style={[styles.invTitle, { color: palette.textPrimary }]}>{formatINR(p.amount_paise)} · {p.payment_mode.toUpperCase()}</Text>
+                      <Text style={[styles.invSub, { color: palette.textSecondary }]}>{p.receipt_number ?? p.payment_reference} · {formatDateIST(p.paid_at)}</Text>
                     </View>
                     {p.receipt_id ? <Badge label="Receipt" tone="blue" /> : null}
                   </TouchableOpacity>
@@ -214,24 +217,24 @@ export default function StudentFeesScreen() {
       <Modal visible={Boolean(collectInv)} transparent animationType="slide" onRequestClose={() => setCollectInv(null)}>
         <View style={styles.backdrop}>
           <Card style={{ gap: 12 }}>
-            <Text style={styles.modalTitle}>Collect Offline Fee</Text>
-            <Text style={styles.invSub}>{collectInv?.period_label} · Max {formatINR(collectInv?.balance_paise ?? 0)}</Text>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Collect Offline Fee</Text>
+            <Text style={[styles.invSub, { color: palette.textSecondary }]}>{collectInv?.period_label} · Max {formatINR(collectInv?.balance_paise ?? 0)}</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]}
               keyboardType="numeric"
               value={collectRupees}
               onChangeText={setCollectRupees}
               placeholder="Amount in ₹"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={palette.textMuted}
             />
             <View style={{ flexDirection: "row", gap: 8 }}>
               {(["cash", "upi_manual", "cheque"] as const).map((m) => (
                 <TouchableOpacity
                   key={m}
                   onPress={() => setCollectMode(m)}
-                  style={[styles.modeChip, collectMode === m && styles.modeChipActive]}
+                  style={[styles.modeChip, { backgroundColor: palette.surfaceAlt }, collectMode === m && { backgroundColor: palette.primary }]}
                 >
-                  <Text style={[styles.modeText, collectMode === m && { color: colors.white }]}>
+                  <Text style={[styles.modeText, { color: palette.textSecondary }, collectMode === m && { color: colors.white }]}>
                     {m.replace("_", " ").toUpperCase()}
                   </Text>
                 </TouchableOpacity>

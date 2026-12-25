@@ -1,14 +1,17 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, Plus } from "lucide-react-native";
 import type { HomeworkSubmissionItem } from "@coachingos/shared-types";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function ManageHomeworkScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [batchId, setBatchId] = useState("");
@@ -50,19 +53,19 @@ export default function ManageHomeworkScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><ArrowLeft size={20} color={colors.primary} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}><ArrowLeft size={20} color={palette.primary} /></TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Homework & Grading</Text>
-          <Text style={styles.sub}>Assign homework and review submissions</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Homework & Grading</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>Assign homework and review submissions</Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => { if (batches?.[0] && !batchId) setBatchId(batches[0].id); setCreateOpen(true); }}>
+        <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.primary }]} onPress={() => { if (batches?.[0] && !batchId) setBatchId(batches[0].id); setCreateOpen(true); }}>
           <Plus size={16} color={colors.white} /><Text style={styles.addText}>Assign</Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}>
+      <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}>
         {isLoading ? <SkeletonBox height={100} /> : isError ? <ErrorState message={(error as Error).message} onRetry={refetch} /> : !data || data.length === 0 ? (
           <EmptyState title="No homework assigned" subtitle="Tap Assign to create homework for a batch." />
         ) : (
@@ -72,11 +75,11 @@ export default function ManageHomeworkScreen() {
                 <Badge label={hw.subject_name} tone="navy" />
                 <Badge label={`${hw.submission_count} submitted`} tone="blue" />
               </View>
-              <Text style={styles.hwTitle}>{hw.title}</Text>
-              <Text style={styles.sub}>{hw.batch_name} · Due {hw.due_date}</Text>
-              <TouchableOpacity style={styles.revBtn} onPress={() => setReviewHwId(hw.id)}>
-                <CheckCircle2 size={15} color={colors.primary} />
-                <Text style={styles.revText}>Review Submissions</Text>
+              <Text style={[styles.hwTitle, { color: palette.textPrimary }]}>{hw.title}</Text>
+              <Text style={[styles.sub, { color: palette.textSecondary }]}>{hw.batch_name} · Due {hw.due_date}</Text>
+              <TouchableOpacity style={[styles.revBtn, { backgroundColor: palette.primaryLight }]} onPress={() => setReviewHwId(hw.id)}>
+                <CheckCircle2 size={15} color={palette.primary} />
+                <Text style={[styles.revText, { color: palette.primary }]}>Review Submissions</Text>
               </TouchableOpacity>
             </Card>
           ))
@@ -87,17 +90,17 @@ export default function ManageHomeworkScreen() {
       <Modal visible={createOpen} transparent animationType="slide" onRequestClose={() => setCreateOpen(false)}>
         <View style={styles.backdrop}>
           <Card style={{ gap: 10 }}>
-            <Text style={styles.modalTitle}>Assign Homework</Text>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Assign Homework</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {(batches ?? []).map((b) => (
-                <TouchableOpacity key={b.id} style={[styles.chip, (batchId || batches?.[0]?.id) === b.id && styles.chipActive]} onPress={() => setBatchId(b.id)}>
-                  <Text style={[styles.chipText, (batchId || batches?.[0]?.id) === b.id && { color: colors.white }]}>{b.name}</Text>
+                <TouchableOpacity key={b.id} style={[styles.chip, { backgroundColor: palette.surfaceAlt }, (batchId || batches?.[0]?.id) === b.id && { backgroundColor: palette.primary }]} onPress={() => setBatchId(b.id)}>
+                  <Text style={[styles.chipText, { color: palette.textPrimary }, (batchId || batches?.[0]?.id) === b.id && { color: colors.white }]}>{b.name}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <TextInput style={styles.input} placeholder="Subject" placeholderTextColor={colors.textMuted} value={subject} onChangeText={setSubject} />
-            <TextInput style={styles.input} placeholder="Homework title" placeholderTextColor={colors.textMuted} value={title} onChangeText={setTitle} />
-            <TextInput style={styles.input} placeholder="Due date (YYYY-MM-DD)" placeholderTextColor={colors.textMuted} value={dueDate} onChangeText={setDueDate} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Subject" placeholderTextColor={palette.textMuted} value={subject} onChangeText={setSubject} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Homework title" placeholderTextColor={palette.textMuted} value={title} onChangeText={setTitle} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Due date (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} value={dueDate} onChangeText={setDueDate} />
             <View style={{ flexDirection: "row", gap: 10 }}>
               <PrimaryButton title="Cancel" variant="outline" onPress={() => setCreateOpen(false)} style={{ flex: 1 }} />
               <PrimaryButton title="Assign" loading={createMut.isPending} onPress={() => createMut.mutate()} style={{ flex: 1 }} />
@@ -110,20 +113,20 @@ export default function ManageHomeworkScreen() {
       <Modal visible={Boolean(reviewHwId)} transparent animationType="slide" onRequestClose={() => setReviewHwId(null)}>
         <View style={styles.backdrop}>
           <Card style={{ maxHeight: "80%", gap: 10 }}>
-            <Text style={styles.modalTitle}>Student Submissions</Text>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Student Submissions</Text>
             <ScrollView contentContainerStyle={{ gap: 10 }}>
               {!subs || subs.length === 0 ? (
                 <EmptyState title="No submissions yet" subtitle="Students haven't submitted this homework yet." />
               ) : (
                 subs.map((s) => (
-                  <View key={s.id} style={styles.subCard}>
+                  <View key={s.id} style={[styles.subCard, { backgroundColor: palette.surfaceAlt }]}>
                     <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                      <Text style={styles.hwTitle}>{s.student_name}</Text>
+                      <Text style={[styles.hwTitle, { color: palette.textPrimary }]}>{s.student_name}</Text>
                       <Badge label={s.status.toUpperCase()} tone={s.status === "checked" ? "green" : "amber"} />
                     </View>
-                    <Text style={styles.ans}>{s.text_answer}</Text>
-                    {s.score !== null ? <Text style={styles.graded}>Score: {s.score} · {s.feedback}</Text> : null}
-                    <TouchableOpacity style={styles.gradeBtn} onPress={() => setGradeSub(s)}>
+                    <Text style={[styles.ans, { color: palette.textPrimary }]}>{s.text_answer}</Text>
+                    {s.score !== null ? <Text style={[styles.graded, { color: palette.success }]}>Score: {s.score} · {s.feedback}</Text> : null}
+                    <TouchableOpacity style={[styles.gradeBtn, { backgroundColor: palette.primary }]} onPress={() => setGradeSub(s)}>
                       <Text style={styles.gradeText}>{s.status === "checked" ? "Edit Grade" : "Grade Submission"}</Text>
                     </TouchableOpacity>
                   </View>
@@ -139,9 +142,9 @@ export default function ManageHomeworkScreen() {
       <Modal visible={Boolean(gradeSub)} transparent animationType="fade" onRequestClose={() => setGradeSub(null)}>
         <View style={styles.backdrop}>
           <Card style={{ gap: 10 }}>
-            <Text style={styles.modalTitle}>Grade {gradeSub?.student_name}</Text>
-            <TextInput style={styles.input} keyboardType="numeric" placeholder="Score (0-100)" placeholderTextColor={colors.textMuted} value={score} onChangeText={setScore} />
-            <TextInput style={styles.input} placeholder="Feedback" placeholderTextColor={colors.textMuted} value={feedback} onChangeText={setFeedback} />
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Grade {gradeSub?.student_name}</Text>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} keyboardType="numeric" placeholder="Score (0-100)" placeholderTextColor={palette.textMuted} value={score} onChangeText={setScore} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Feedback" placeholderTextColor={palette.textMuted} value={feedback} onChangeText={setFeedback} />
             <View style={{ flexDirection: "row", gap: 10 }}>
               <PrimaryButton title="Cancel" variant="outline" onPress={() => setGradeSub(null)} style={{ flex: 1 }} />
               <PrimaryButton title="Save Grade" loading={gradeMut.isPending} onPress={() => gradeMut.mutate()} style={{ flex: 1 }} />

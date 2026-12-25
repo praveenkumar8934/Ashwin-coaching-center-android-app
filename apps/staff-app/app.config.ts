@@ -1,4 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { ExpoConfig } from "expo/config";
+
+const hasGoogleServices = fs.existsSync(path.join(__dirname, "google-services.json"));
 
 const STAFF_EAS_PROJECT_ID =
   process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? "634bbeb0-94e1-402f-b8c5-4634e73596ca";
@@ -29,9 +33,10 @@ const config: ExpoConfig = {
   android: {
     package: "in.ashwincoaching.staff",
     adaptiveIcon: {
-      foregroundImage: "./assets/images/logo.jpg",
+      foregroundImage: "./assets/images/adaptive-icon.png",
       backgroundColor: "#FFFFFF",
     },
+    ...(hasGoogleServices ? { googleServicesFile: "./google-services.json" } : {}),
     permissions: ["CAMERA", "POST_NOTIFICATIONS", "READ_MEDIA_IMAGES"],
   },
   plugins: [

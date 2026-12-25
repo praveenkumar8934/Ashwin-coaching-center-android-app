@@ -1,8 +1,10 @@
 import React from "react";
-import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Award, BookOpen, CheckSquare, ChevronRight, FileText, HelpCircle } from "lucide-react-native";
+import { Award, BookOpen, CalendarDays, CheckSquare, ChevronRight, FileText, HelpCircle } from "lucide-react-native";
 import { Card } from "@/components/ui/Primitives";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 const TEACHER_TOOLS = [
@@ -46,15 +48,24 @@ const TEACHER_TOOLS = [
     tone: colors.successLight,
     fg: colors.success,
   },
+  {
+    title: "Leave Requests",
+    sub: "Apply for leave & check approval status",
+    icon: CalendarDays,
+    href: "/(teacher)/leave",
+    tone: colors.primaryLight,
+    fg: colors.primary,
+  },
 ] as const;
 
 export default function TeacherToolsScreen() {
+  const palette = useThemeColors();
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View>
-          <Text style={styles.title}>Teaching Workspace</Text>
-          <Text style={styles.sub}>Academics, grading, study content & student doubts</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Teaching Workspace</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>Academics, grading, study content & student doubts</Text>
         </View>
 
         <Card style={{ paddingVertical: 4 }}>
@@ -63,7 +74,7 @@ export default function TeacherToolsScreen() {
             return (
               <TouchableOpacity
                 key={item.href}
-                style={[styles.row, idx > 0 && styles.border]}
+                style={[styles.row, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}
                 onPress={() => router.push(item.href)}
                 activeOpacity={0.75}
               >
@@ -71,10 +82,10 @@ export default function TeacherToolsScreen() {
                   <Icon size={20} color={item.fg} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.itemTitle}>{item.title}</Text>
-                  <Text style={styles.itemSub}>{item.sub}</Text>
+                  <Text style={[styles.itemTitle, { color: palette.textPrimary }]}>{item.title}</Text>
+                  <Text style={[styles.itemSub, { color: palette.textSecondary }]}>{item.sub}</Text>
                 </View>
-                <ChevronRight size={18} color={colors.textMuted} />
+                <ChevronRight size={18} color={palette.textMuted} />
               </TouchableOpacity>
             );
           })}

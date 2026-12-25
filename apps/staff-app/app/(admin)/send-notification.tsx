@@ -1,12 +1,14 @@
 import React, { useState } from "react";
-import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Send } from "lucide-react-native";
 import type { SendNotificationPayload } from "@coachingos/shared-types";
 import { api } from "@/services/api";
 import { Card, PrimaryButton } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 const AUDIENCES: Array<{ key: SendNotificationPayload["audience_type"]; label: string }> = [
   { key: "all_users", label: "All Users" },
@@ -26,6 +28,7 @@ const CATEGORIES = [
 ];
 
 export default function SendNotificationScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [audience, setAudience] = useState<SendNotificationPayload["audience_type"]>("all_users");
   const [category, setCategory] = useState("announcement");
@@ -78,46 +81,46 @@ export default function SendNotificationScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ArrowLeft size={18} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <ArrowLeft size={18} color={palette.primary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Broadcast Notification</Text>
-            <Text style={styles.sub}>Real-time WebSocket + mobile push delivery</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>Broadcast Notification</Text>
+            <Text style={[styles.sub, { color: palette.textMuted }]}>Real-time WebSocket + mobile push delivery</Text>
           </View>
-          <Send size={20} color={colors.primary} />
+          <Send size={20} color={palette.primary} />
         </View>
 
         <Card>
-          <Text style={styles.label}>Target Audience</Text>
+          <Text style={[styles.label, { color: palette.textPrimary }]}>Target Audience</Text>
           <View style={styles.chips}>
             {AUDIENCES.map((a) => (
               <TouchableOpacity
                 key={a.key}
-                style={[styles.chip, audience === a.key && styles.chipActive]}
+                style={[styles.chip, { backgroundColor: palette.background, borderColor: palette.border }, audience === a.key && { backgroundColor: palette.primary, borderColor: palette.primary }]}
                 onPress={() => setAudience(a.key)}
               >
-                <Text style={[styles.chipText, audience === a.key && styles.chipTextActive]}>{a.label}</Text>
+                <Text style={[styles.chipText, { color: palette.textSecondary }, audience === a.key && styles.chipTextActive]}>{a.label}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
           {audience === "batches" && batches ? (
             <>
-              <Text style={styles.label}>Select Batches</Text>
+              <Text style={[styles.label, { color: palette.textPrimary }]}>Select Batches</Text>
               <View style={styles.chips}>
                 {batches.map((b) => {
                   const active = selectedBatches.includes(b.id);
                   return (
                     <TouchableOpacity
                       key={b.id}
-                      style={[styles.chip, active && styles.chipActive]}
+                      style={[styles.chip, { backgroundColor: palette.background, borderColor: palette.border }, active && { backgroundColor: palette.primary, borderColor: palette.primary }]}
                       onPress={() => toggleBatch(b.id)}
                     >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{b.name}</Text>
+                      <Text style={[styles.chipText, { color: palette.textSecondary }, active && styles.chipTextActive]}>{b.name}</Text>
                     </TouchableOpacity>
                   );
                 })}
@@ -125,53 +128,56 @@ export default function SendNotificationScreen() {
             </>
           ) : null}
 
-          <Text style={styles.label}>Category</Text>
+          <Text style={[styles.label, { color: palette.textPrimary }]}>Category</Text>
           <View style={styles.chips}>
             {CATEGORIES.map((c) => (
               <TouchableOpacity
                 key={c.key}
-                style={[styles.chip, category === c.key && styles.chipActive]}
+                style={[styles.chip, { backgroundColor: palette.background, borderColor: palette.border }, category === c.key && { backgroundColor: palette.primary, borderColor: palette.primary }]}
                 onPress={() => setCategory(c.key)}
               >
-                <Text style={[styles.chipText, category === c.key && styles.chipTextActive]}>{c.label}</Text>
+                <Text style={[styles.chipText, { color: palette.textSecondary }, category === c.key && styles.chipTextActive]}>{c.label}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
-          <Text style={styles.label}>Priority</Text>
+          <Text style={[styles.label, { color: palette.textPrimary }]}>Priority</Text>
           <View style={styles.chips}>
             {(["info", "warning", "urgent"] as const).map((lvl) => (
               <TouchableOpacity
                 key={lvl}
-                style={[styles.chip, severity === lvl && styles.chipActive]}
+                style={[styles.chip, { backgroundColor: palette.background, borderColor: palette.border }, severity === lvl && { backgroundColor: palette.primary, borderColor: palette.primary }]}
                 onPress={() => setSeverity(lvl)}
               >
-                <Text style={[styles.chipText, severity === lvl && styles.chipTextActive]}>{lvl.toUpperCase()}</Text>
+                <Text style={[styles.chipText, { color: palette.textSecondary }, severity === lvl && styles.chipTextActive]}>{lvl.toUpperCase()}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
-          <Text style={styles.label}>Title</Text>
+          <Text style={[styles.label, { color: palette.textPrimary }]}>Title</Text>
           <TextInput
-            style={styles.input}
+            style={[styles.input, { backgroundColor: palette.background, borderColor: palette.border, color: palette.textPrimary }]}
             placeholder="e.g. Sunday Doubt Clearing Session"
+            placeholderTextColor={palette.textMuted}
             value={title}
             onChangeText={setTitle}
           />
 
-          <Text style={styles.label}>Message</Text>
+          <Text style={[styles.label, { color: palette.textPrimary }]}>Message</Text>
           <TextInput
-            style={[styles.input, { minHeight: 90, textAlignVertical: "top" }]}
+            style={[styles.input, { minHeight: 90, textAlignVertical: "top", backgroundColor: palette.background, borderColor: palette.border, color: palette.textPrimary }]}
             multiline
             placeholder="Write the full notification message..."
+            placeholderTextColor={palette.textMuted}
             value={message}
             onChangeText={setMessage}
           />
 
-          <Text style={styles.label}>Attachment URL (Optional)</Text>
+          <Text style={[styles.label, { color: palette.textPrimary }]}>Attachment URL (Optional)</Text>
           <TextInput
-            style={styles.input}
+            style={[styles.input, { backgroundColor: palette.background, borderColor: palette.border, color: palette.textPrimary }]}
             placeholder="https://..."
+            placeholderTextColor={palette.textMuted}
             autoCapitalize="none"
             value={attachmentUrl}
             onChangeText={setAttachmentUrl}

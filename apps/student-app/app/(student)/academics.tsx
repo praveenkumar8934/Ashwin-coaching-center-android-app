@@ -1,14 +1,18 @@
 import React from "react";
-import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Award, BookOpen, ChevronRight, Clock, FileText, HelpCircle, Megaphone, Sparkles } from "lucide-react-native";
+import Svg, { Rect, Text as SvgText } from "react-native-svg";
 import { formatDateIST, formatTimeShort } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, spacing } from "@/theme/tokens";
 
 export default function StudentAcademicsScreen() {
+  const palette = useThemeColors();
   const { data: dash, refetch: refetchDash, isRefetching } = useQuery({
     queryKey: ["dashboard", "student"],
     queryFn: api.getStudentDashboard,
@@ -33,7 +37,7 @@ export default function StudentAcademicsScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
         refreshControl={
@@ -43,12 +47,12 @@ export default function StudentAcademicsScreen() {
               void refetchDash();
               void refetch();
             }}
-            tintColor={colors.primary}
+            tintColor={palette.primary}
           />
         }
       >
-        <Text style={styles.title}>Academics</Text>
-        <Text style={styles.sub}>{tt ? tt.batch_name : "Timetable, Materials, Homework & Quizzes"}</Text>
+        <Text style={[styles.title, { color: palette.textPrimary }]}>Academics</Text>
+        <Text style={[styles.sub, { color: palette.textSecondary }]}>{tt ? tt.batch_name : "Timetable, Materials, Homework & Quizzes"}</Text>
 
         <Card style={{ gap: 2, paddingVertical: 6 }}>
           {[
@@ -61,12 +65,12 @@ export default function StudentAcademicsScreen() {
             return (
               <TouchableOpacity
                 key={item.href}
-                style={[styles.row, idx > 0 && styles.rowBorder]}
+                style={[styles.row, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}
                 onPress={() => router.push(item.href as never)}
               >
-                <Icon size={17} color={colors.primary} style={{ marginRight: 10 }} />
-                <Text style={[styles.rowTitle, { flex: 1 }]}>{item.label}</Text>
-                <ChevronRight size={16} color={colors.textMuted} />
+                <Icon size={17} color={palette.secondary} style={{ marginRight: 10 }} />
+                <Text style={[styles.rowTitle, { flex: 1, color: palette.textPrimary }]}>{item.label}</Text>
+                <ChevronRight size={16} color={palette.textMuted} />
               </TouchableOpacity>
             );
           })}
@@ -78,36 +82,36 @@ export default function StudentAcademicsScreen() {
           <ErrorState message={(error as Error).message} onRetry={refetch} />
         ) : (
           <>
-            <Text style={styles.secTitle}>Weekly Timetable</Text>
+            <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Weekly Timetable</Text>
             <Card>
               {!tt || tt.slots.length === 0 ? (
                 <EmptyState title="No timetable slots" subtitle="Batch schedule will appear once configured." />
               ) : (
                 tt.slots.map((s, idx) => (
-                  <View key={s.id} style={[styles.row, idx > 0 && styles.rowBorder]}>
+                  <View key={s.id} style={[styles.row, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{s.day_name} · {s.subject_name}</Text>
-                      <Text style={styles.rowSub}>{s.teacher_name} · {s.room_name}</Text>
+                      <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{s.day_name} · {s.subject_name}</Text>
+                      <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{s.teacher_name} · {s.room_name}</Text>
                     </View>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                      <Clock size={12} color={colors.secondary} />
-                      <Text style={styles.time}>{formatTimeShort(s.start_time)}</Text>
+                      <Clock size={12} color={palette.secondary} />
+                      <Text style={[styles.time, { color: palette.secondary }]}>{formatTimeShort(s.start_time)}</Text>
                     </View>
                   </View>
                 ))
               )}
             </Card>
 
-            <Text style={styles.secTitle}>Upcoming Examinations</Text>
+            <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Upcoming Examinations</Text>
             <Card>
               {!exams || exams.upcoming_exams.length === 0 ? (
                 <EmptyState title="No upcoming exams" subtitle="Exam schedules will appear here." />
               ) : (
                 exams.upcoming_exams.map((ex, idx) => (
-                  <View key={ex.id} style={[styles.row, idx > 0 && styles.rowBorder]}>
+                  <View key={ex.id} style={[styles.row, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{ex.title}</Text>
-                      <Text style={styles.rowSub}>{ex.subject_name} · Max {ex.max_marks} marks</Text>
+                      <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{ex.title}</Text>
+                      <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{ex.subject_name} · Max {ex.max_marks} marks</Text>
                     </View>
                     <Badge label={ex.exam_date} tone="blue" />
                   </View>
@@ -115,7 +119,41 @@ export default function StudentAcademicsScreen() {
               )}
             </Card>
 
-            <Text style={styles.secTitle}>Published Results</Text>
+            <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Published Results & Performance</Text>
+            {exams && exams.published_results.length > 0 ? (
+              <Card style={{ gap: 10 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Score Trend (%)</Text>
+                  <Badge
+                    label={`Avg ${Math.round(
+                      exams.published_results.reduce(
+                        (acc, r) => acc + (!r.is_absent && r.max_marks > 0 ? ((r.marks_obtained ?? 0) / r.max_marks) * 100 : 0),
+                        0
+                      ) / exams.published_results.length
+                    )}%`}
+                    tone="blue"
+                  />
+                </View>
+                <Svg width="100%" height={110} viewBox={`0 0 ${Math.max(exams.published_results.length * 64, 240)} 110`}>
+                  {exams.published_results.slice(0, 6).map((r, i) => {
+                    const pct = !r.is_absent && r.max_marks > 0 ? Math.round(((r.marks_obtained ?? 0) / r.max_marks) * 100) : 0;
+                    const barH = Math.max(8, Math.round((pct / 100) * 68));
+                    const x = i * 56 + 14;
+                    return (
+                      <React.Fragment key={r.exam_id}>
+                        <Rect x={x} y={80 - barH} width={30} height={barH} rx={6} fill={pct >= 75 ? colors.success : pct >= 50 ? colors.secondary : colors.accent} />
+                        <SvgText x={x + 15} y={74 - barH} fontSize="10" fontWeight="700" fill={colors.textPrimary} textAnchor="middle">
+                          {pct}%
+                        </SvgText>
+                        <SvgText x={x + 15} y={98} fontSize="9" fill={colors.textMuted} textAnchor="middle">
+                          {r.subject_name.slice(0, 6)}
+                        </SvgText>
+                      </React.Fragment>
+                    );
+                  })}
+                </Svg>
+              </Card>
+            ) : null}
             <Card>
               {!exams || exams.published_results.length === 0 ? (
                 <EmptyState title="No published results" subtitle="Results appear after teacher evaluation." />

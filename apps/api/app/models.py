@@ -99,7 +99,7 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String(150), nullable=False, index=True)
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     preferred_language: Mapped[str] = mapped_column(String(8), default="en", nullable=False)
-    avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(24), default="active", nullable=False, index=True)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -186,6 +186,23 @@ class StaffProfile(Base):
     designation: Mapped[str] = mapped_column(String(80), nullable=False)
     is_teacher: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
+
+
+class TeacherRequest(Base):
+    __tablename__ = "teacher_requests"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    full_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    phone: Mapped[str] = mapped_column(String(20), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    designation: Mapped[str] = mapped_column(String(80), default="Faculty", nullable=False)
+    subjects: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    qualification: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    experience_years: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="pending_approval", nullable=False, index=True)
+    rejection_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
 class Batch(Base):
@@ -289,9 +306,17 @@ class Enquiry(Base):
     __tablename__ = "enquiries"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     student_name: Mapped[str] = mapped_column(String(150), nullable=False)
     phone: Mapped[str] = mapped_column(String(20), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     target_grade: Mapped[str] = mapped_column(String(60), nullable=False)
+    preferred_batch_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    parent_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    parent_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    school_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(24), default="new", nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -559,4 +584,65 @@ class IdempotencyKey(Base):
     user_id: Mapped[str] = mapped_column(String(36), nullable=False)
     endpoint: Mapped[str] = mapped_column(String(180), nullable=False)
     response_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class AcademicEvent(Base):
+    __tablename__ = "academic_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(30), default="event", nullable=False)  # holiday | exam | ptm | event | fee_due
+    event_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class GalleryItem(Base):
+    __tablename__ = "gallery_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    category: Mapped[str] = mapped_column(String(30), default="campus", nullable=False)  # campus | event | topper | achievement
+    image_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    caption: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class CommunicationLog(Base):
+    __tablename__ = "communication_logs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    recipient_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    recipient_phone: Mapped[str] = mapped_column(String(30), nullable=False)
+    recipient_role: Mapped[str] = mapped_column(String(30), default="parent", nullable=False)
+    channel: Mapped[str] = mapped_column(String(24), default="whatsapp", nullable=False)  # whatsapp | call | sms | in_app
+    message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    sent_by_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class TeacherAttendance(Base):
+    __tablename__ = "teacher_attendance"
+    __table_args__ = (UniqueConstraint("teacher_staff_id", "attendance_date", name="uq_teacher_att_date"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    teacher_staff_id: Mapped[str] = mapped_column(ForeignKey("staff_profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    attendance_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)  # present | absent | late | leave
+    marked_by_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class FeeStructure(Base):
+    __tablename__ = "fee_structures"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    grade_name: Mapped[str] = mapped_column(String(60), default="All", nullable=False)
+    batch_id: Mapped[str | None] = mapped_column(ForeignKey("batches.id", ondelete="SET NULL"), nullable=True)
+    frequency: Mapped[str] = mapped_column(String(24), default="monthly", nullable=False)  # monthly | quarterly | yearly | one_time
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    late_fee_paise: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    discount_paise: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

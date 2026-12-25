@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Platform } from "react-native";
+import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
@@ -8,12 +9,18 @@ import { API_BASE_URL, api } from "@/services/api";
 import { getOrCreateDeviceId } from "@/services/storage/secure-store";
 import { useAuthStore } from "@/store/authStore";
 
+const isExpoGoAndroid = Platform.OS === "android" && isRunningInExpoGo();
+
 export async function registerDeviceForPushNotifications(): Promise<void> {
   try {
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("default", {
         name: "Ashwin Coaching Center Alerts",
         importance: Notifications.AndroidImportance.MAX,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+        enableVibrate: true,
+        enableLights: true,
+        showBadge: true,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: "#173B68",
       });
@@ -25,7 +32,7 @@ export async function registerDeviceForPushNotifications(): Promise<void> {
       const { status } = await Notifications.requestPermissionsAsync();
       finalStatus = status;
     }
-    if (finalStatus !== "granted") return;
+    if (finalStatus !== "granted" || isExpoGoAndroid) return;
 
     const projectId =
       (Constants.expoConfig?.extra?.eas?.projectId as string | undefined) ??
@@ -98,9 +105,16 @@ export function useRealtimeNotifications(queryClient: QueryClient): void {
 
     void registerDeviceForPushNotifications();
 
-    const tokenSub = Notifications.addPushTokenListener(() => {
-      void registerDeviceForPushNotifications();
-    });
+    let tokenSub: Notifications.EventSubscription | null = null;
+    if (!isExpoGoAndroid) {
+      try {
+        tokenSub = Notifications.addPushTokenListener(() => {
+          void registerDeviceForPushNotifications();
+        });
+      } catch {
+        // Ignore when running inside Expo Go
+      }
+    }
 
     let ws: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -124,9 +138,36 @@ export function useRealtimeNotifications(queryClient: QueryClient): void {
             const msg = JSON.parse(String(event.data)) as {
               type?: string;
               unread_count?: number;
+              notification?: {
+                title?: string;
+                body?: string;
+                category?: string;
+                entity_type?: string | null;
+                entity_id?: string | null;
+                student_id?: string | null;
+              };
             };
             if (typeof msg.unread_count === "number") {
               queryClient.setQueryData(["unread-count"], { unread_count: msg.unread_count });
+            }
+            if (msg.type === "notification.new" && msg.notification?.title) {
+              if (msg.notification.entity_type === "admission_approved") {
+                void api.refreshSession().then(() => queryClient.invalidateQueries());
+              }
+              void Notifications.scheduleNotificationAsync({
+                content: {
+                  title: msg.notification.title,
+                  body: msg.notification.body ?? "",
+                  sound: "default",
+                  data: {
+                    category: msg.notification.category,
+                    entity_type: msg.notification.entity_type,
+                    entity_id: msg.notification.entity_id,
+                    student_id: msg.notification.student_id,
+                  },
+                },
+                trigger: null,
+              });
             }
             if (msg.type === "notification.new" || msg.type === "notification.unread_count") {
               void queryClient.invalidateQueries({ queryKey: ["notifications"] });
@@ -156,7 +197,7 @@ export function useRealtimeNotifications(queryClient: QueryClient): void {
 
     return () => {
       stopped = true;
-      tokenSub.remove();
+      tokenSub?.remove();
       if (pingTimer) clearInterval(pingTimer);
       if (reconnectTimer) clearTimeout(reconnectTimer);
       ws?.close();

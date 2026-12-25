@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react-native";
 import { api } from "@/services/api";
 import { Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function ExamMarksEntryScreen() {
+  const palette = useThemeColors();
   const { examId } = useLocalSearchParams<{ examId: string }>();
   const qc = useQueryClient();
   const [marks, setMarks] = useState<Record<string, { val: string; absent: boolean }>>({});
@@ -51,12 +54,12 @@ export default function ExamMarksEntryScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><ArrowLeft size={20} color={colors.primary} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}><ArrowLeft size={20} color={palette.primary} /></TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title} numberOfLines={1}>{data?.exam.title ?? "Marks Entry"}</Text>
-          <Text style={styles.sub}>{data ? `${data.exam.subject_name} · Max ${data.exam.max_marks}` : "Loading…"}</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]} numberOfLines={1}>{data?.exam.title ?? "Marks Entry"}</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>{data ? `${data.exam.subject_name} · Max ${data.exam.max_marks}` : "Loading…"}</Text>
         </View>
       </View>
 
@@ -69,21 +72,21 @@ export default function ExamMarksEntryScreen() {
             return (
               <Card key={e.student_id} style={styles.row}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.name}>{e.full_name}</Text>
-                  <Text style={styles.adm}>{e.admission_number}</Text>
+                  <Text style={[styles.name, { color: palette.textPrimary }]}>{e.full_name}</Text>
+                  <Text style={[styles.adm, { color: palette.textMuted }]}>{e.admission_number}</Text>
                 </View>
                 <TouchableOpacity
                   onPress={() => setMarks((p) => ({ ...p, [e.student_id]: { val: "", absent: !cur.absent } }))}
-                  style={[styles.absBtn, cur.absent && styles.absBtnActive]}
+                  style={[styles.absBtn, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }, cur.absent && { backgroundColor: palette.error, borderColor: palette.error }]}
                 >
-                  <Text style={[styles.absText, cur.absent && { color: colors.white }]}>AB</Text>
+                  <Text style={[styles.absText, { color: palette.textSecondary }, cur.absent && { color: colors.white }]}>AB</Text>
                 </TouchableOpacity>
                 <TextInput
-                  style={[styles.markInput, cur.absent && { opacity: 0.4 }]}
+                  style={[styles.markInput, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }, cur.absent && { opacity: 0.4 }]}
                   editable={!cur.absent}
                   keyboardType="numeric"
                   placeholder="Marks"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={palette.textMuted}
                   value={cur.val}
                   onChangeText={(txt) => setMarks((p) => ({ ...p, [e.student_id]: { val: txt, absent: false } }))}
                 />
@@ -94,7 +97,7 @@ export default function ExamMarksEntryScreen() {
       </ScrollView>
 
       {data && data.entries.length > 0 ? (
-        <View style={styles.footer}>
+        <View style={[styles.footer, { backgroundColor: palette.surface, borderTopColor: palette.border }]}>
           <PrimaryButton title="Save Marks" loading={saveMut.isPending} onPress={() => saveMut.mutate()} />
         </View>
       ) : null}

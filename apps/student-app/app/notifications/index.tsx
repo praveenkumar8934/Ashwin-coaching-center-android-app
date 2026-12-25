@@ -3,13 +3,13 @@ import {
   Alert,
   Linking,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -34,6 +34,7 @@ import { navigateFromNotification } from "@/services/notifications";
 import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
+import { HoldToConfirmButton } from "@/components/ui/Motion";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 const FILTERS = [
@@ -143,10 +144,13 @@ export default function NotificationsScreen() {
             </TouchableOpacity>
           ) : null}
           {data && data.items.length > 0 ? (
-            <TouchableOpacity style={[styles.actionPill, { borderColor: colors.errorLight }]} onPress={confirmClearAll}>
-              <Trash2 size={14} color={colors.error} />
-              <Text style={[styles.actionText, { color: colors.error }]}>Clear all</Text>
-            </TouchableOpacity>
+            <HoldToConfirmButton
+              compact
+              label="Hold to Clear All"
+              holdingLabel="Clearing..."
+              onConfirm={() => clearAllMut.mutate()}
+              icon={<Trash2 size={13} color={colors.error} />}
+            />
           ) : null}
         </View>
 
@@ -204,12 +208,13 @@ export default function NotificationsScreen() {
                         </Text>
                         <View style={styles.footerRight}>
                           {item.severity === "urgent" ? <Badge label="URGENT" tone="red" /> : null}
-                          <TouchableOpacity
-                            onPress={() => deleteMut.mutate(item.id)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          >
-                            <Trash2 size={14} color={colors.textMuted} />
-                          </TouchableOpacity>
+                          <HoldToConfirmButton
+                            compact
+                            label="Hold Delete"
+                            holdingLabel="Deleting..."
+                            onConfirm={() => deleteMut.mutate(item.id)}
+                            icon={<Trash2 size={12} color={colors.error} />}
+                          />
                         </View>
                       </View>
                     </View>

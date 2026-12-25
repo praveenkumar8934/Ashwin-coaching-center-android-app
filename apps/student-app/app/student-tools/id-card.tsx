@@ -1,14 +1,17 @@
 import React from "react";
-import { Image, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react-native";
 import { getInitials } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function StudentDigitalIdCardScreen() {
+  const palette = useThemeColors();
   const { data: dash } = useQuery({ queryKey: ["dashboard", "student"], queryFn: api.getStudentDashboard });
   const studentId = dash?.student_id;
 
@@ -19,12 +22,12 @@ export default function StudentDigitalIdCardScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <ArrowLeft size={20} color={colors.primary} />
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <ArrowLeft size={20} color={palette.secondary} />
         </TouchableOpacity>
-        <Text style={styles.title}>Digital Student ID Card</Text>
+        <Text style={[styles.title, { color: palette.textPrimary }]}>Digital Student ID Card</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -46,14 +49,14 @@ export default function StudentDigitalIdCardScreen() {
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>{getInitials(data.student_name)}</Text>
               </View>
-              <Text style={styles.name}>{data.student_name}</Text>
-              <Text style={styles.adm}>{data.admission_number}</Text>
-              <Text style={styles.batch}>{data.grade_name} · {data.batch_name}</Text>
+              <Text style={[styles.name, { color: palette.textPrimary }]}>{data.student_name}</Text>
+              <Text style={[styles.adm, { color: palette.secondary }]}>{data.admission_number}</Text>
+              <Text style={[styles.batch, { color: palette.textSecondary }]}>{data.grade_name} · {data.batch_name}</Text>
               <Badge label={data.status.toUpperCase()} tone="green" />
 
-              <View style={styles.qrBox}>
-                <Text style={styles.qrLabel}>VERIFICATION CODE</Text>
-                <Text style={styles.qrVal}>{data.qr_payload}</Text>
+              <View style={[styles.qrBox, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
+                <Text style={[styles.qrLabel, { color: palette.textMuted }]}>VERIFICATION CODE</Text>
+                <Text style={[styles.qrVal, { color: palette.textPrimary }]}>{data.qr_payload}</Text>
               </View>
             </View>
           </Card>

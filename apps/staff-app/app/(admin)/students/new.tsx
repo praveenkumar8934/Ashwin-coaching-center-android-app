@@ -1,13 +1,16 @@
 import React, { useState } from "react";
-import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react-native";
 import { api } from "@/services/api";
 import { Card, PrimaryButton } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function NewStudentScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [fullName, setFullName] = useState("");
   const [gradeName, setGradeName] = useState("Class 10");
@@ -47,26 +50,26 @@ export default function NewStudentScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ArrowLeft size={20} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <ArrowLeft size={20} color={palette.primary} />
           </TouchableOpacity>
-          <Text style={styles.title}>New Student Admission</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>New Student Admission</Text>
         </View>
 
         <Card style={{ gap: 14 }}>
           <View>
-            <Text style={styles.label}>Student Full Name *</Text>
-            <TextInput style={styles.input} value={fullName} onChangeText={setFullName} placeholder="e.g., Siddharth Kulkarni" placeholderTextColor={colors.textMuted} />
+            <Text style={[styles.label, { color: palette.textSecondary }]}>Student Full Name *</Text>
+            <TextInput style={[styles.input, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, color: palette.textPrimary }]} value={fullName} onChangeText={setFullName} placeholder="e.g., Siddharth Kulkarni" placeholderTextColor={palette.textMuted} />
           </View>
           <View>
-            <Text style={styles.label}>Class / Grade *</Text>
-            <TextInput style={styles.input} value={gradeName} onChangeText={setGradeName} placeholder="Class 10 / JEE 12" placeholderTextColor={colors.textMuted} />
+            <Text style={[styles.label, { color: palette.textSecondary }]}>Class / Grade *</Text>
+            <TextInput style={[styles.input, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, color: palette.textPrimary }]} value={gradeName} onChangeText={setGradeName} placeholder="Class 10 / JEE 12" placeholderTextColor={palette.textMuted} />
           </View>
           <View>
-            <Text style={styles.label}>Assign Batch</Text>
+            <Text style={[styles.label, { color: palette.textSecondary }]}>Assign Batch</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 4 }}>
               {(batches ?? []).map((b) => {
                 const selected = batchId === b.id;
@@ -74,25 +77,25 @@ export default function NewStudentScreen() {
                   <TouchableOpacity
                     key={b.id}
                     onPress={() => setBatchId(selected ? null : b.id)}
-                    style={[styles.batchChip, selected && styles.batchChipActive]}
+                    style={[styles.batchChip, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }, selected && { backgroundColor: palette.primary, borderColor: palette.primary }]}
                   >
-                    <Text style={[styles.batchChipText, selected && { color: colors.white }]}>{b.name}</Text>
+                    <Text style={[styles.batchChipText, { color: palette.textPrimary }, selected && { color: colors.white }]}>{b.name}</Text>
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
           </View>
           <View>
-            <Text style={styles.label}>Student Mobile (optional OTP login)</Text>
-            <TextInput style={styles.input} value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, ""))} keyboardType="phone-pad" maxLength={10} placeholder="10-digit number" placeholderTextColor={colors.textMuted} />
+            <Text style={[styles.label, { color: palette.textSecondary }]}>Student Mobile (optional OTP login)</Text>
+            <TextInput style={[styles.input, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, color: palette.textPrimary }]} value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, ""))} keyboardType="phone-pad" maxLength={10} placeholder="10-digit number" placeholderTextColor={palette.textMuted} />
           </View>
           <View>
-            <Text style={styles.label}>Parent / Guardian Name (optional)</Text>
-            <TextInput style={styles.input} value={guardianName} onChangeText={setGuardianName} placeholder="Parent full name" placeholderTextColor={colors.textMuted} />
+            <Text style={[styles.label, { color: palette.textSecondary }]}>Parent / Guardian Name (optional)</Text>
+            <TextInput style={[styles.input, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, color: palette.textPrimary }]} value={guardianName} onChangeText={setGuardianName} placeholder="Parent full name" placeholderTextColor={palette.textMuted} />
           </View>
           <View>
-            <Text style={styles.label}>Parent Mobile (optional OTP login)</Text>
-            <TextInput style={styles.input} value={guardianPhone} onChangeText={(t) => setGuardianPhone(t.replace(/\D/g, ""))} keyboardType="phone-pad" maxLength={10} placeholder="10-digit number" placeholderTextColor={colors.textMuted} />
+            <Text style={[styles.label, { color: palette.textSecondary }]}>Parent Mobile (optional OTP login)</Text>
+            <TextInput style={[styles.input, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, color: palette.textPrimary }]} value={guardianPhone} onChangeText={(t) => setGuardianPhone(t.replace(/\D/g, ""))} keyboardType="phone-pad" maxLength={10} placeholder="10-digit number" placeholderTextColor={palette.textMuted} />
           </View>
 
           <PrimaryButton title="Enroll Student" onPress={handleSubmit} loading={createMut.isPending} style={{ marginTop: 6 }} />

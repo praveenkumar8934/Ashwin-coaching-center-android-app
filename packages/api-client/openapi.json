@@ -121,6 +121,330 @@
         }
       }
     },
+    "/api/v1/auth/neon-google/start": {
+      "get": {
+        "tags": [
+          "Authentication (Mobile + OTP)"
+        ],
+        "summary": "Neon Google Start",
+        "operationId": "neon_google_start_api_v1_auth_neon_google_start_get",
+        "parameters": [
+          {
+            "name": "app_redirect",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "title": "App Redirect"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/neon-google/callback": {
+      "get": {
+        "tags": [
+          "Authentication (Mobile + OTP)"
+        ],
+        "summary": "Neon Google Callback",
+        "operationId": "neon_google_callback_api_v1_auth_neon_google_callback_get",
+        "parameters": [
+          {
+            "name": "app_redirect",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "title": "App Redirect"
+            }
+          },
+          {
+            "name": "neon_auth_session_verifier",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Neon Auth Session Verifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/neon-google/exchange": {
+      "post": {
+        "tags": [
+          "Authentication (Mobile + OTP)"
+        ],
+        "summary": "Neon Google Exchange",
+        "operationId": "neon_google_exchange_api_v1_auth_neon_google_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NeonGoogleExchangePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/login": {
+      "post": {
+        "tags": [
+          "Authentication (Mobile + OTP)"
+        ],
+        "summary": "Email Login",
+        "operationId": "email_login_api_v1_auth_email_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailLoginPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/register": {
+      "post": {
+        "tags": [
+          "Authentication (Mobile + OTP)"
+        ],
+        "summary": "Email Register Student",
+        "operationId": "email_register_student_api_v1_auth_email_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRegisterPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/public-batches": {
+      "get": {
+        "tags": [
+          "Authentication (Mobile + OTP)"
+        ],
+        "summary": "Public Batches",
+        "operationId": "public_batches_api_v1_auth_public_batches_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/student/self-profile": {
+      "post": {
+        "tags": [
+          "Authentication (Mobile + OTP)"
+        ],
+        "summary": "Submit Student Self Profile",
+        "operationId": "submit_student_self_profile_api_v1_auth_student_self_profile_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentSelfProfilePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/teacher/self-profile": {
+      "post": {
+        "tags": [
+          "Authentication (Mobile + OTP)"
+        ],
+        "summary": "Submit Teacher Self Profile",
+        "operationId": "submit_teacher_self_profile_api_v1_auth_teacher_self_profile_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeacherSelfProfilePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/auth/otp/request": {
       "post": {
         "tags": [
@@ -1601,6 +1925,185 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/enquiries/{enquiry_id}/reject": {
+      "post": {
+        "tags": [
+          "Phase 4 \u2014 Admin Management"
+        ],
+        "summary": "Reject Enquiry",
+        "operationId": "reject_enquiry_api_v1_enquiries__enquiry_id__reject_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enquiry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Enquiry Id"
+            }
+          },
+          {
+            "name": "reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "Please contact coaching office for details.",
+              "title": "Reason"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/teacher-requests": {
+      "get": {
+        "tags": [
+          "Phase 4 \u2014 Admin Management"
+        ],
+        "summary": "List Teacher Requests",
+        "operationId": "list_teacher_requests_api_v1_teacher_requests_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/teacher-requests/{request_id}/approve": {
+      "post": {
+        "tags": [
+          "Phase 4 \u2014 Admin Management"
+        ],
+        "summary": "Approve Teacher Request",
+        "operationId": "approve_teacher_request_api_v1_teacher_requests__request_id__approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/teacher-requests/{request_id}/reject": {
+      "post": {
+        "tags": [
+          "Phase 4 \u2014 Admin Management"
+        ],
+        "summary": "Reject Teacher Request",
+        "operationId": "reject_teacher_request_api_v1_teacher_requests__request_id__reject_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "Please contact Ashwin Coaching Admin office.",
+              "title": "Reason"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3879,6 +4382,181 @@
         ],
         "title": "DoubtCreatePayload"
       },
+      "EmailLoginPayload": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 6,
+            "title": "Password"
+          },
+          "device_id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 4,
+            "title": "Device Id"
+          },
+          "device_name": {
+            "type": "string",
+            "maxLength": 150,
+            "title": "Device Name",
+            "default": "Android Device"
+          },
+          "client_type": {
+            "type": "string",
+            "enum": [
+              "mobile",
+              "web"
+            ],
+            "title": "Client Type",
+            "default": "mobile"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "device_id"
+        ],
+        "title": "EmailLoginPayload"
+      },
+      "EmailRegisterPayload": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 2,
+            "title": "Full Name"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 6,
+            "title": "Password"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "account_role": {
+            "type": "string",
+            "enum": [
+              "student",
+              "teacher"
+            ],
+            "title": "Account Role",
+            "default": "student"
+          },
+          "target_grade": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Grade"
+          },
+          "preferred_batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Batch Id"
+          },
+          "parent_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Name"
+          },
+          "parent_phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Phone"
+          },
+          "school_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Name"
+          },
+          "device_id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 4,
+            "title": "Device Id"
+          },
+          "device_name": {
+            "type": "string",
+            "maxLength": 150,
+            "title": "Device Name",
+            "default": "Android Device"
+          },
+          "client_type": {
+            "type": "string",
+            "enum": [
+              "mobile",
+              "web"
+            ],
+            "title": "Client Type",
+            "default": "mobile"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "full_name",
+          "email",
+          "password",
+          "device_id"
+        ],
+        "title": "EmailRegisterPayload"
+      },
       "EnquiryConvertPayload": {
         "properties": {
           "batch_id": {
@@ -4067,10 +4745,30 @@
       "GoogleLoginPayload": {
         "properties": {
           "id_token": {
-            "type": "string",
-            "maxLength": 4096,
-            "minLength": 20,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096,
+                "minLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Id Token"
+          },
+          "access_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096,
+                "minLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Token"
           },
           "device_id": {
             "type": "string",
@@ -4097,7 +4795,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "id_token",
           "device_id"
         ],
         "title": "GoogleLoginPayload"
@@ -4359,6 +5056,54 @@
         ],
         "title": "MaterialCreatePayload"
       },
+      "NeonGoogleExchangePayload": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 20,
+            "title": "Token"
+          },
+          "device_id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 4,
+            "title": "Device Id"
+          },
+          "device_name": {
+            "type": "string",
+            "maxLength": 150,
+            "title": "Device Name",
+            "default": "Android Device"
+          },
+          "client_type": {
+            "type": "string",
+            "enum": [
+              "mobile",
+              "web"
+            ],
+            "title": "Client Type",
+            "default": "mobile"
+          },
+          "allow_student_signup": {
+            "type": "boolean",
+            "title": "Allow Student Signup",
+            "default": false
+          },
+          "allow_teacher_signup": {
+            "type": "boolean",
+            "title": "Allow Teacher Signup",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token",
+          "device_id"
+        ],
+        "title": "NeonGoogleExchangePayload"
+      },
       "NotificationPreferencesPayload": {
         "properties": {
           "push_enabled": {
@@ -4529,6 +5274,11 @@
             ],
             "title": "Purpose",
             "default": "login"
+          },
+          "allow_student_signup": {
+            "type": "boolean",
+            "title": "Allow Student Signup",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -4952,6 +5702,95 @@
         ],
         "title": "StudentCreatePayload"
       },
+      "StudentSelfProfilePayload": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 2,
+            "title": "Full Name"
+          },
+          "target_grade": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Target Grade"
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 10,
+            "title": "Phone"
+          },
+          "preferred_batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Batch Id"
+          },
+          "parent_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Name"
+          },
+          "parent_phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Phone"
+          },
+          "school_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "full_name",
+          "target_grade",
+          "phone"
+        ],
+        "title": "StudentSelfProfilePayload"
+      },
       "StudentStatusPayload": {
         "properties": {
           "status": {
@@ -5041,6 +5880,67 @@
           "phone"
         ],
         "title": "TeacherCreatePayload"
+      },
+      "TeacherSelfProfilePayload": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 2,
+            "title": "Full Name"
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 10,
+            "title": "Phone"
+          },
+          "designation": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Designation",
+            "default": "Faculty"
+          },
+          "subjects": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Subjects"
+          },
+          "qualification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qualification"
+          },
+          "experience_years": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experience Years"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "full_name",
+          "phone",
+          "subjects"
+        ],
+        "title": "TeacherSelfProfilePayload"
       },
       "ValidationError": {
         "properties": {

@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+import jwt
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -19,12 +23,25 @@ from app.core.security import (
     generate_opaque_token,
     generate_otp_code,
     hash_otp,
+    hash_password,
     hash_token,
     normalize_indian_phone,
     verify_otp_hash,
+    verify_password,
 )
-from app.models import AuthSession, DevicePushToken, OtpChallenge, RefreshToken, User
-from app.schemas import GoogleLoginPayload, LogoutPayload, OtpRequestPayload, OtpVerifyPayload, RefreshPayload
+from app.models import AuthSession, Batch, DevicePushToken, Enquiry, OtpChallenge, RefreshToken, Role, TeacherRequest, User, UserRole
+from app.schemas import (
+    EmailLoginPayload,
+    EmailRegisterPayload,
+    GoogleLoginPayload,
+    LogoutPayload,
+    NeonGoogleExchangePayload,
+    OtpRequestPayload,
+    OtpVerifyPayload,
+    RefreshPayload,
+    StudentSelfProfilePayload,
+    TeacherSelfProfilePayload,
+)
 
 logger = logging.getLogger("coachingos.auth")
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication (Mobile + OTP)"])
@@ -110,9 +127,33 @@ def _verify_google_id_token(id_token: str) -> dict:
     return info
 
 
+def _verify_google_access_token(access_token: str) -> dict:
+    try:
+        resp = httpx.get(
+            "https://www.googleapis.com/oauth2/v3/userinfo",
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=8.0,
+        )
+    except Exception as exc:
+        raise AppError(502, "GOOGLE_AUTH_UNAVAILABLE", "Could not verify Google token right now.") from exc
+
+    if resp.status_code != 200:
+        raise AppError(401, "GOOGLE_TOKEN_INVALID", "Invalid or expired Google Sign-In token.")
+
+    info = resp.json()
+    if not info.get("email_verified") or not info.get("email"):
+        raise AppError(401, "GOOGLE_EMAIL_UNVERIFIED", "Your Google account email must be verified.")
+    return info
+
+
 @router.post("/google")
 def google_login(payload: GoogleLoginPayload, request: Request, db: Session = Depends(get_db)):
-    info = _verify_google_id_token(payload.id_token)
+    if payload.id_token:
+        info = _verify_google_id_token(payload.id_token)
+    elif payload.access_token:
+        info = _verify_google_access_token(payload.access_token)
+    else:
+        raise AppError(422, "GOOGLE_TOKEN_REQUIRED", "Google id_token or access_token is required.")
     email = str(info["email"]).strip().lower()
 
     user = db.scalar(select(User).where(func.lower(User.email) == email))
@@ -137,6 +178,463 @@ def google_login(payload: GoogleLoginPayload, request: Request, db: Session = De
     return ok(data, request)
 
 
+def _public_base_url(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}".rstrip("/")
+
+
+@router.get("/neon-google/start", response_class=HTMLResponse)
+def neon_google_start(request: Request, app_redirect: str = Query(..., min_length=3)):
+    settings = get_settings()
+    base = _public_base_url(request)
+    callback_url = f"{base}/api/v1/auth/neon-google/callback?{urlencode({'app_redirect': app_redirect})}"
+    neon_social_url = f"{settings.neon_auth_url.rstrip('/')}/sign-in/social"
+    html = f"""<!doctype html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in with Google</title></head>
+<body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#F7F9FC;color:#173B68;margin:0">
+<div style="text-align:center;padding:24px">
+  <h3>Connecting to Google via Neon Auth…</h3>
+  <p id="err" style="color:#DC2626;font-size:14px"></p>
+</div>
+<script>
+(async () => {{
+  try {{
+    const res = await fetch({json.dumps(neon_social_url)}, {{
+      method: "POST",
+      credentials: "include",
+      headers: {{ "Content-Type": "application/json" }},
+      body: JSON.stringify({{ provider: "google", callbackURL: {json.dumps(callback_url)} }})
+    }});
+    const data = await res.json();
+    if (data && data.url) {{
+      window.location.href = data.url;
+    }} else {{
+      document.getElementById("err").innerText = (data && data.message) || "Unable to start Google Sign-In.";
+    }}
+  }} catch (e) {{
+    document.getElementById("err").innerText = "Network error starting Google Sign-In.";
+  }}
+}})();
+</script>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
+
+
+@router.get("/neon-google/callback")
+def neon_google_callback(
+    request: Request,
+    app_redirect: str = Query(..., min_length=3),
+    neon_auth_session_verifier: str | None = Query(default=None),
+):
+    settings = get_settings()
+    sep = "&" if "?" in app_redirect else "?"
+    try:
+        params = {"neon_auth_session_verifier": neon_auth_session_verifier} if neon_auth_session_verifier else {}
+        resp = httpx.get(
+            f"{settings.neon_auth_url.rstrip('/')}/get-session",
+            params=params,
+            cookies=request.cookies,
+            timeout=10.0,
+        )
+        if resp.status_code != 200:
+            return RedirectResponse(f"{app_redirect}{sep}{urlencode({'error': 'Google session verification failed.'})}")
+        body = resp.json() or {}
+        user_obj = body.get("user") if isinstance(body, dict) else None
+        email = str((user_obj or {}).get("email") or "").strip().lower()
+        if not email:
+            return RedirectResponse(f"{app_redirect}{sep}{urlencode({'error': 'Google account email not returned by Neon Auth.'})}")
+    except Exception:
+        return RedirectResponse(f"{app_redirect}{sep}{urlencode({'error': 'Could not complete Google Sign-In with Neon Auth.'})}")
+
+    now = datetime.now(UTC)
+    short_token = jwt.encode(
+        {
+            "purpose": "neon_google_exchange",
+            "email": email,
+            "iat": int(now.timestamp()),
+            "exp": int((now + timedelta(minutes=3)).timestamp()),
+        },
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+    return RedirectResponse(f"{app_redirect}{sep}{urlencode({'neon_token': short_token})}")
+
+
+@router.post("/neon-google/exchange")
+def neon_google_exchange(payload: NeonGoogleExchangePayload, request: Request, db: Session = Depends(get_db)):
+    settings = get_settings()
+    try:
+        claims = jwt.decode(payload.token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    except jwt.PyJWTError as exc:
+        raise AppError(401, "NEON_TOKEN_INVALID", "Google login session expired. Please try again.") from exc
+
+    if claims.get("purpose") != "neon_google_exchange" or not claims.get("email"):
+        raise AppError(401, "NEON_TOKEN_INVALID", "Invalid Google login exchange token.")
+
+    email = str(claims["email"]).strip().lower()
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    if not user:
+        if payload.allow_student_signup:
+            guessed_name = email.split("@")[0].replace(".", " ").title()
+            user = _create_pending_user(db, role_code="student", full_name=guessed_name, email=email)
+        elif payload.allow_teacher_signup:
+            guessed_name = email.split("@")[0].replace(".", " ").title()
+            user = _create_pending_user(db, role_code="teacher", full_name=guessed_name, email=email)
+        else:
+            raise AppError(
+                404,
+                "USER_NOT_FOUND",
+                f"No Ashwin Coaching Center account is linked to {email}. Contact Admin or create an account.",
+            )
+    if user.status != "active":
+        raise AppError(403, "ACCOUNT_INACTIVE", "Account unavailable.")
+
+    data = _issue_user_session(
+        db,
+        user,
+        device_id=payload.device_id,
+        device_name=payload.device_name,
+        client_type=payload.client_type,
+        request=request,
+        audit_action="auth.neon_google_login_succeeded",
+    )
+    return ok(data, request)
+
+
+def _create_pending_user(
+    db: Session,
+    *,
+    role_code: str,
+    full_name: str,
+    email: str | None = None,
+    phone: str | None = None,
+    password: str | None = None,
+) -> User:
+    role = db.scalar(select(Role).where(Role.code == role_code))
+    if not role:
+        raise AppError(500, "ROLE_MISSING", f"{role_code} role is not seeded.")
+    uid = new_uuid7()
+    user = User(
+        id=uid,
+        full_name=full_name.strip() or f"New {role_code.title()}",
+        email=email.strip().lower() if email else None,
+        phone=phone or f"pending-{uid[:12]}",
+        password_hash=hash_password(password) if password else None,
+        status="active",
+    )
+    db.add(user)
+    db.flush()
+    db.add(UserRole(user_id=user.id, role_id=role.id, is_active=True))
+    db.flush()
+    return user
+
+
+@router.post("/email/login")
+def email_login(payload: EmailLoginPayload, request: Request, db: Session = Depends(get_db)):
+    email = payload.email.strip().lower()
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    if not user:
+        raise AppError(401, "INVALID_CREDENTIALS", "Invalid email or password.")
+    if user.status != "active":
+        raise AppError(403, "ACCOUNT_INACTIVE", "Account unavailable.")
+    if not user.password_hash or not verify_password(payload.password, user.password_hash):
+        raise AppError(401, "INVALID_CREDENTIALS", "Invalid email or password.")
+
+    data = _issue_user_session(
+        db,
+        user,
+        device_id=payload.device_id,
+        device_name=payload.device_name,
+        client_type=payload.client_type,
+        request=request,
+        audit_action="auth.email_login_succeeded",
+    )
+    return ok(data, request)
+
+
+@router.post("/email/register", status_code=201)
+def email_register_student(
+    payload: EmailRegisterPayload,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    from app.services.notifications import dispatch_notifications
+
+    email = payload.email.strip().lower()
+    if db.scalar(select(User).where(func.lower(User.email) == email)):
+        raise AppError(409, "EMAIL_EXISTS", "An account with this email already exists. Please sign in.")
+
+    norm_phone: str | None = None
+    if payload.phone and payload.phone.strip():
+        norm_phone = normalize_indian_phone(payload.phone)
+        if not norm_phone:
+            raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit Indian mobile number.")
+        if db.scalar(select(User).where(User.phone == norm_phone)):
+            raise AppError(409, "PHONE_EXISTS", "An account with this mobile number already exists.")
+
+    norm_parent_phone: str | None = None
+    if payload.parent_phone and payload.parent_phone.strip():
+        norm_parent_phone = normalize_indian_phone(payload.parent_phone)
+        if not norm_parent_phone:
+            raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit parent mobile number.")
+
+    user = _create_pending_user(
+        db,
+        role_code=payload.account_role,
+        full_name=payload.full_name,
+        email=email,
+        phone=norm_phone,
+        password=payload.password,
+    )
+
+    if payload.account_role == "student" and payload.target_grade:
+        enq = Enquiry(
+            user_id=user.id,
+            student_name=payload.full_name.strip(),
+            phone=norm_phone or "",
+            email=email,
+            target_grade=payload.target_grade.strip(),
+            preferred_batch_id=payload.preferred_batch_id,
+            parent_name=payload.parent_name.strip() if payload.parent_name else None,
+            parent_phone=norm_parent_phone,
+            school_name=payload.school_name.strip() if payload.school_name else None,
+            status="pending_approval",
+        )
+        db.add(enq)
+        db.flush()
+
+        admin_ids = list(
+            db.scalars(
+                select(User.id)
+                .join(UserRole, UserRole.user_id == User.id)
+                .join(Role, Role.id == UserRole.role_id)
+                .where(User.status == "active", Role.code.in_(["admin", "owner"]))
+            ).all()
+        )
+        dispatch_notifications(
+            db,
+            title="New Student Admission Request",
+            body=f"{enq.student_name} ({enq.target_grade}) requested admission approval.",
+            category="announcement",
+            severity="warning",
+            recipients=[(uid, "admin", None) for uid in admin_ids],
+            sender_id=user.id,
+            sender_name=enq.student_name,
+            sender_role="student",
+            entity_type="enquiry",
+            entity_id=enq.id,
+            background_tasks=background_tasks,
+        )
+
+    data = _issue_user_session(
+        db,
+        user,
+        device_id=payload.device_id,
+        device_name=payload.device_name,
+        client_type=payload.client_type,
+        request=request,
+        audit_action="auth.email_student_registered",
+    )
+    return ok(data, request)
+
+
+@router.get("/public-batches")
+def public_batches(request: Request, db: Session = Depends(get_db)):
+    rows = db.scalars(select(Batch).where(Batch.status == "active").order_by(Batch.grade_name.asc(), Batch.name.asc())).all()
+    return ok(
+        [{"id": b.id, "code": b.code, "name": b.name, "grade_name": b.grade_name} for b in rows],
+        request,
+    )
+
+
+@router.post("/student/self-profile", status_code=201)
+def submit_student_self_profile(
+    payload: StudentSelfProfilePayload,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    from app.services.notifications import dispatch_notifications
+
+    if ctx.role_code != "student":
+        raise AppError(403, "FORBIDDEN", "Only student accounts can submit a student admission profile.")
+
+    norm_phone = normalize_indian_phone(payload.phone)
+    if not norm_phone:
+        raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit Indian mobile number.")
+
+    conflict = db.scalar(select(User).where(User.phone == norm_phone, User.id != ctx.user.id))
+    if conflict:
+        raise AppError(409, "PHONE_EXISTS", "This mobile number is already linked to another account.")
+
+    norm_parent_phone = None
+    if payload.parent_phone and payload.parent_phone.strip():
+        norm_parent_phone = normalize_indian_phone(payload.parent_phone)
+        if not norm_parent_phone:
+            raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit parent mobile number.")
+
+    ctx.user.full_name = payload.full_name.strip()
+    ctx.user.phone = norm_phone
+
+    existing = db.scalar(
+        select(Enquiry).where(Enquiry.user_id == ctx.user.id, Enquiry.status.in_(["pending_approval", "rejected", "new"]))
+    )
+    if existing:
+        existing.student_name = payload.full_name.strip()
+        existing.phone = norm_phone
+        existing.email = ctx.user.email
+        existing.target_grade = payload.target_grade.strip()
+        existing.preferred_batch_id = payload.preferred_batch_id
+        existing.parent_name = payload.parent_name.strip() if payload.parent_name else None
+        existing.parent_phone = norm_parent_phone
+        existing.school_name = payload.school_name.strip() if payload.school_name else None
+        existing.address = payload.address.strip() if payload.address else None
+        existing.rejection_reason = None
+        existing.status = "pending_approval"
+        enq = existing
+    else:
+        enq = Enquiry(
+            user_id=ctx.user.id,
+            student_name=payload.full_name.strip(),
+            phone=norm_phone,
+            email=ctx.user.email,
+            target_grade=payload.target_grade.strip(),
+            preferred_batch_id=payload.preferred_batch_id,
+            parent_name=payload.parent_name.strip() if payload.parent_name else None,
+            parent_phone=norm_parent_phone,
+            school_name=payload.school_name.strip() if payload.school_name else None,
+            address=payload.address.strip() if payload.address else None,
+            status="pending_approval",
+        )
+        db.add(enq)
+    db.flush()
+
+    admin_ids = list(
+        db.scalars(
+            select(User.id)
+            .join(UserRole, UserRole.user_id == User.id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(User.status == "active", Role.code.in_(["admin", "owner"]))
+        ).all()
+    )
+    dispatch_notifications(
+        db,
+        title="New Student Admission Request",
+        body=f"{enq.student_name} ({enq.target_grade}) requested admission approval.",
+        category="announcement",
+        severity="warning",
+        recipients=[(uid, "admin", None) for uid in admin_ids],
+        sender_id=ctx.user.id,
+        sender_name=enq.student_name,
+        sender_role="student",
+        entity_type="enquiry",
+        entity_id=enq.id,
+        background_tasks=background_tasks,
+    )
+    write_audit(db, action="student.self_profile_submitted", entity_type="enquiry", entity_id=enq.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
+    db.commit()
+
+    return ok(
+        {
+            "enquiry_id": enq.id,
+            "admission_status": "pending_approval",
+            "user": serialize_user(db, ctx.user),
+        },
+        request,
+    )
+
+
+@router.post("/teacher/self-profile", status_code=201)
+def submit_teacher_self_profile(
+    payload: TeacherSelfProfilePayload,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    from app.services.notifications import dispatch_notifications
+
+    if ctx.role_code != "teacher":
+        raise AppError(403, "FORBIDDEN", "Only teacher accounts can submit a teacher profile.")
+
+    norm_phone = normalize_indian_phone(payload.phone)
+    if not norm_phone:
+        raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit Indian mobile number.")
+
+    conflict = db.scalar(select(User).where(User.phone == norm_phone, User.id != ctx.user.id))
+    if conflict:
+        raise AppError(409, "PHONE_EXISTS", "This mobile number is already linked to another account.")
+
+    ctx.user.full_name = payload.full_name.strip()
+    ctx.user.phone = norm_phone
+
+    existing = db.scalar(select(TeacherRequest).where(TeacherRequest.user_id == ctx.user.id))
+    if existing:
+        existing.full_name = payload.full_name.strip()
+        existing.phone = norm_phone
+        existing.email = ctx.user.email
+        existing.designation = payload.designation.strip()
+        existing.subjects = payload.subjects.strip()
+        existing.qualification = payload.qualification.strip() if payload.qualification else None
+        existing.experience_years = payload.experience_years.strip() if payload.experience_years else None
+        existing.rejection_reason = None
+        existing.status = "pending_approval"
+        tr = existing
+    else:
+        tr = TeacherRequest(
+            user_id=ctx.user.id,
+            full_name=payload.full_name.strip(),
+            phone=norm_phone,
+            email=ctx.user.email,
+            designation=payload.designation.strip(),
+            subjects=payload.subjects.strip(),
+            qualification=payload.qualification.strip() if payload.qualification else None,
+            experience_years=payload.experience_years.strip() if payload.experience_years else None,
+            status="pending_approval",
+        )
+        db.add(tr)
+    db.flush()
+
+    admin_ids = list(
+        db.scalars(
+            select(User.id)
+            .join(UserRole, UserRole.user_id == User.id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(User.status == "active", Role.code.in_(["admin", "owner"]))
+        ).all()
+    )
+    dispatch_notifications(
+        db,
+        title="New Teacher Join Request",
+        body=f"{tr.full_name} ({tr.subjects}) requested teacher portal access.",
+        category="announcement",
+        severity="warning",
+        recipients=[(uid, "admin", None) for uid in admin_ids],
+        sender_id=ctx.user.id,
+        sender_name=tr.full_name,
+        sender_role="teacher",
+        entity_type="teacher_request",
+        entity_id=tr.id,
+        background_tasks=background_tasks,
+    )
+    write_audit(db, action="teacher.self_profile_submitted", entity_type="teacher_request", entity_id=tr.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
+    db.commit()
+
+    return ok(
+        {
+            "request_id": tr.id,
+            "admission_status": "pending_approval",
+            "user": serialize_user(db, ctx.user),
+        },
+        request,
+    )
+
+
 def _as_utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
@@ -150,7 +648,11 @@ def request_otp(payload: OtpRequestPayload, request: Request, db: Session = Depe
 
     user = db.scalar(select(User).where(User.phone == phone))
     if not user:
-        raise AppError(404, "USER_NOT_FOUND", "No registered account found for this mobile number. Contact Ashwin Coaching Center.")
+        if payload.allow_student_signup:
+            user = _create_pending_user(db, role_code="student", full_name="New Student", phone=phone)
+            db.commit()
+        else:
+            raise AppError(404, "USER_NOT_FOUND", "No registered account found for this mobile number. Contact Ashwin Coaching Center.")
     if user.status != "active":
         raise AppError(403, "ACCOUNT_INACTIVE", "This account is suspended or deactivated.")
 

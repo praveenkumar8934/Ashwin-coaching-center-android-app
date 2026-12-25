@@ -6,13 +6,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.exceptions import AppError
 from app.core.responses import err
-from app.routers import admin, auth, dashboard, fees, health, notifications, profile, staff_advanced, student_features, student_parent, teacher
+from app.routers import admin, admin_modules, auth, dashboard, fees, health, notifications, profile, public, staff_advanced, student_features, student_parent, teacher
 from app.seed import bootstrap_neon
 
 
@@ -36,6 +37,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -78,11 +80,13 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=500, content=err("INTERNAL_SERVER_ERROR", "An unexpected server error occurred.", request))
 
     app.include_router(health.router)
+    app.include_router(public.router)
     app.include_router(auth.router)
     app.include_router(profile.router)
     app.include_router(notifications.router)
     app.include_router(dashboard.router)
     app.include_router(admin.router)
+    app.include_router(admin_modules.router)
     app.include_router(teacher.router)
     app.include_router(student_parent.router)
     app.include_router(fees.router)

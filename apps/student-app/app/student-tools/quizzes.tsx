@@ -1,13 +1,16 @@
 import React from "react";
-import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Award, Clock, Play } from "lucide-react-native";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function PracticeQuizzesScreen() {
+  const palette = useThemeColors();
   const { data: dash } = useQuery({ queryKey: ["dashboard", "student"], queryFn: api.getStudentDashboard });
   const studentId = dash?.student_id;
 
@@ -18,20 +21,20 @@ export default function PracticeQuizzesScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <ArrowLeft size={20} color={colors.primary} />
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <ArrowLeft size={20} color={palette.secondary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Practice MCQ Quizzes</Text>
-          <Text style={styles.sub}>Self-test with instant auto-grading & explanations</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Practice MCQ Quizzes</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>Self-test with instant auto-grading & explanations</Text>
         </View>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         {isLoading ? (
           <SkeletonBox height={110} />
@@ -50,15 +53,15 @@ export default function PracticeQuizzesScreen() {
                   <Badge label="New" tone="amber" />
                 )}
               </View>
-              <Text style={styles.qTitle}>{q.title}</Text>
+              <Text style={[styles.qTitle, { color: palette.textPrimary }]}>{q.title}</Text>
               <View style={styles.metaRow}>
                 <View style={styles.metaItem}>
-                  <Clock size={13} color={colors.textMuted} />
-                  <Text style={styles.metaText}>{q.duration_minutes} mins</Text>
+                  <Clock size={13} color={palette.textMuted} />
+                  <Text style={[styles.metaText, { color: palette.textSecondary }]}>{q.duration_minutes} mins</Text>
                 </View>
                 <View style={styles.metaItem}>
-                  <Award size={13} color={colors.textMuted} />
-                  <Text style={styles.metaText}>{q.question_count} questions · {q.attempts_count} attempt(s)</Text>
+                  <Award size={13} color={palette.textMuted} />
+                  <Text style={[styles.metaText, { color: palette.textSecondary }]}>{q.question_count} questions · {q.attempts_count} attempt(s)</Text>
                 </View>
               </View>
               <TouchableOpacity

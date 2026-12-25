@@ -1,13 +1,16 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Layers, Plus } from "lucide-react-native";
+import { ArrowLeft, CalendarCheck, Edit3, Layers, Plus } from "lucide-react-native";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function BatchesScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -28,26 +31,44 @@ export default function BatchesScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><ArrowLeft size={20} color={colors.primary} /></TouchableOpacity>
-          <Text style={styles.title}>Batches & Classes</Text>
-          <TouchableOpacity onPress={() => setOpen(true)} style={styles.addBtn}><Plus size={16} color={colors.white} /><Text style={styles.addText}>Add</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}><ArrowLeft size={20} color={palette.primary} /></TouchableOpacity>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Batches & Classes</Text>
+          <TouchableOpacity onPress={() => setOpen(true)} style={[styles.addBtn, { backgroundColor: palette.primary }]}><Plus size={16} color={colors.white} /><Text style={styles.addText}>Add</Text></TouchableOpacity>
         </View>
 
         {isLoading ? <SkeletonBox height={100} /> : isError ? <ErrorState message={(error as Error).message} onRetry={refetch} /> : !data || data.length === 0 ? <EmptyState title="No batches yet" subtitle="Create your first tuition or JEE/NEET batch." /> : (
           data.map((b) => (
-            <Card key={b.id} style={styles.card}>
-              <Layers size={20} color={colors.primary} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{b.name}</Text>
-                <Text style={styles.sub}>{b.code} · {b.grade_name} · {b.primary_teacher_name}</Text>
+            <Card key={b.id} style={{ gap: 10 }}>
+              <View style={styles.card}>
+                <Layers size={20} color={palette.primary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.name, { color: palette.textPrimary }]}>{b.name}</Text>
+                  <Text style={[styles.sub, { color: palette.textSecondary }]}>{b.code} · {b.grade_name} · {b.primary_teacher_name}</Text>
+                </View>
+                <Badge label={`${b.student_count} students`} tone="green" />
               </View>
-              <Badge label={`${b.student_count} students`} tone="green" />
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <TouchableOpacity
+                  style={[styles.actBtn, { backgroundColor: palette.primaryLight }]}
+                  onPress={() => router.push(`/(teacher)/attendance/${b.id}`)}
+                >
+                  <CalendarCheck size={14} color={palette.primary} />
+                  <Text style={[styles.actText, { color: palette.primary }]}>Mark Attendance</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actBtn, { backgroundColor: palette.secondaryLight }]}
+                  onPress={() => router.push("/(admin)/timetable" as never)}
+                >
+                  <Edit3 size={14} color={palette.secondary} />
+                  <Text style={[styles.actText, { color: palette.secondary }]}>Timetable</Text>
+                </TouchableOpacity>
+              </View>
             </Card>
           ))
         )}
@@ -56,10 +77,10 @@ export default function BatchesScreen() {
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdrop}>
           <Card style={{ gap: 12 }}>
-            <Text style={styles.modalTitle}>Create Batch</Text>
-            <TextInput style={styles.input} placeholder="Batch name (e.g., Class 11 Science)" placeholderTextColor={colors.textMuted} value={name} onChangeText={setName} />
-            <TextInput style={styles.input} placeholder="Code (e.g., 11-SCI-A)" placeholderTextColor={colors.textMuted} autoCapitalize="characters" value={code} onChangeText={setCode} />
-            <TextInput style={styles.input} placeholder="Grade (e.g., Class 11)" placeholderTextColor={colors.textMuted} value={gradeName} onChangeText={setGradeName} />
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Create Batch</Text>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Batch name (e.g., Class 11 Science)" placeholderTextColor={palette.textMuted} value={name} onChangeText={setName} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Code (e.g., 11-SCI-A)" placeholderTextColor={palette.textMuted} autoCapitalize="characters" value={code} onChangeText={setCode} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Grade (e.g., Class 11)" placeholderTextColor={palette.textMuted} value={gradeName} onChangeText={setGradeName} />
             <View style={{ flexDirection: "row", gap: 10 }}>
               <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
               <PrimaryButton title="Create" loading={addMut.isPending} onPress={() => addMut.mutate({ name, code, grade_name: gradeName, batch_type: "school_tuition" })} style={{ flex: 1 }} />
@@ -80,6 +101,8 @@ const styles = StyleSheet.create({
   addBtn: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radii.full },
   addText: { color: colors.white, fontSize: 12, fontWeight: "700" },
   card: { flexDirection: "row", alignItems: "center", gap: 12 },
+  actBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8, borderRadius: radii.md },
+  actText: { fontSize: 12, fontWeight: "700" },
   name: { fontSize: 15, fontWeight: "800", color: colors.textPrimary },
   sub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.55)", justifyContent: "center", padding: 20 },

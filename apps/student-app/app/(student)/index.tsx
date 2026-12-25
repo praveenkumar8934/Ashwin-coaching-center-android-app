@@ -1,5 +1,6 @@
-import React from "react";
-import { Image, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useState } from "react";
+import { Image, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -17,32 +18,37 @@ import {
 import { formatINR, formatTimeShort } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { useT } from "@/hooks/useT";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
-import { AnimatedProgressBar, FadeInSlide, PulseDot, ScalePressable } from "@/components/ui/Motion";
+import { AnimatedProgressBar, FadeInSlide, LiquidHeart, PulseDot, ScalePressable, SkeletonHandoff } from "@/components/ui/Motion";
 import { NotificationBell } from "@/components/NotificationBell";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function StudentDashboardScreen() {
   const t = useT();
+  const palette = useThemeColors();
+  const [likedNotices, setLikedNotices] = useState<Record<string, boolean>>({});
+  const toggleNoticeLike = (id: string) =>
+    setLikedNotices((prev) => ({ ...prev, [id]: !prev[id] }));
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["dashboard", "student"],
     queryFn: api.getStudentDashboard,
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
           <Image source={require("../../assets/images/logo.jpg")} style={styles.miniLogo} resizeMode="contain" />
           <View style={{ flex: 1 }}>
-            <Text style={styles.greeting}>{data ? `Hi, ${data.full_name.split(" ")[0]}` : t("welcome")}</Text>
-            <Text style={styles.sub} numberOfLines={1}>{data ? `${data.batch_name} · ${data.admission_number}` : "Student Portal"}</Text>
+            <Text style={[styles.greeting, { color: palette.textPrimary }]}>{data ? `Hi, ${data.full_name.split(" ")[0]}` : t("welcome")}</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]} numberOfLines={1}>{data ? `${data.batch_name} · ${data.admission_number}` : "Student Portal"}</Text>
           </View>
-          <TouchableOpacity style={styles.iconBtn} onPress={() => router.push("/student-tools/id-card")}>
-            <IdCard size={18} color={colors.primary} />
+          <TouchableOpacity style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/student-tools/id-card")}>
+            <IdCard size={18} color={palette.primary} />
           </TouchableOpacity>
           <NotificationBell />
         </View>
@@ -50,7 +56,8 @@ export default function StudentDashboardScreen() {
         {/* Rich Student Feature Launcher */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.toolsRow}>
           {[
-            { label: "Homework", route: "/student-tools/homework", Icon: BookOpen, primary: true, fg: colors.white },
+            { label: "AI Assistant", route: "/(student)/assistant", Icon: Sparkles, primary: true, fg: colors.white },
+            { label: "Homework", route: "/student-tools/homework", Icon: BookOpen, primary: false, fg: colors.primary },
             { label: "Materials", route: "/student-tools/materials", Icon: FileText, primary: false, fg: colors.secondary },
             { label: "Quizzes", route: "/student-tools/quizzes", Icon: Sparkles, primary: false, fg: "#D97706" },
             { label: "Ask Doubt", route: "/student-tools/doubts", Icon: HelpCircle, primary: false, fg: colors.primary },
@@ -60,24 +67,32 @@ export default function StudentDashboardScreen() {
             return (
               <FadeInSlide key={tool.route} index={idx} direction="right">
                 <ScalePressable
-                  style={[styles.toolCard, tool.primary && { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                  style={[
+                    styles.toolCard,
+                    { backgroundColor: palette.surface, borderColor: palette.border },
+                    tool.primary && { backgroundColor: palette.primary, borderColor: palette.primary },
+                  ]}
                   onPress={() => router.push(tool.route as never)}
                 >
-                  <TIcon size={18} color={tool.fg} />
-                  <Text style={[styles.toolLabel, tool.primary && { color: colors.white }]}>{tool.label}</Text>
+                  <TIcon size={18} color={tool.primary ? colors.white : tool.fg} />
+                  <Text style={[styles.toolLabel, { color: palette.textPrimary }, tool.primary && { color: colors.white }]}>{tool.label}</Text>
                 </ScalePressable>
               </FadeInSlide>
             );
           })}
         </ScrollView>
 
-        {isLoading ? (
-          <>
-            <SkeletonBox height={116} />
-            <SkeletonBox height={96} />
-            <SkeletonBox height={140} />
-          </>
-        ) : isError ? (
+        <SkeletonHandoff
+          loading={isLoading}
+          skeleton={
+            <>
+              <SkeletonBox height={116} />
+              <SkeletonBox height={96} />
+              <SkeletonBox height={140} />
+            </>
+          }
+        >
+        {isError ? (
           <ErrorState message={(error as Error).message} onRetry={refetch} />
         ) : data ? (
           <>
@@ -88,7 +103,10 @@ export default function StudentDashboardScreen() {
                     <PulseDot color="#4ADE80" size={7} />
                     <Text style={styles.livePillText}>ACTIVE TERM</Text>
                   </View>
-                  <Text style={styles.heroAdm}>{data.admission_number}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <Text style={styles.heroAdm}>{data.admission_number}</Text>
+                    <LiquidHeart liked={Boolean(likedNotices["hero_term"])} onToggle={() => toggleNoticeLike("hero_term")} size={20} />
+                  </View>
                 </View>
                 <Text style={styles.heroTitle}>{data.batch_name}</Text>
                 <View style={styles.heroProgressRow}>
@@ -99,34 +117,36 @@ export default function StudentDashboardScreen() {
               </View>
             </FadeInSlide>
 
-            <FadeInSlide index={1}>
-              <View style={styles.grid}>
-                <KpiTile label={t("attendancePct")} value={`${data.attendance_pct}%`} icon={<CalendarCheck size={16} color={colors.success} />} tone="green" />
-                <ScalePressable style={{ flex: 1 }} onPress={() => router.push("/student-tools/homework")}>
-                  <KpiTile label={t("pendingHomework")} value={String(data.pending_homework_count)} hint="Tap to submit" icon={<BookOpen size={16} color={colors.accent} />} tone="amber" />
-                </ScalePressable>
-              </View>
-            </FadeInSlide>
-            <FadeInSlide index={2}>
-              <View style={styles.grid}>
-                <KpiTile label={t("upcomingExams")} value={String(data.upcoming_exams_count)} icon={<Award size={16} color={colors.secondary} />} tone="blue" />
-                <ScalePressable style={{ flex: 1 }} onPress={() => router.push(`/fees/student/${data.student_id}`)}>
-                  <KpiTile label={t("pendingFees")} value={formatINR(data.pending_fee_paise)} hint="Tap to pay / receipts" icon={<CreditCard size={16} color={data.pending_fee_paise > 0 ? colors.error : colors.success} />} tone={data.pending_fee_paise > 0 ? "red" : "green"} />
-                </ScalePressable>
-              </View>
-            </FadeInSlide>
+            <View style={styles.kpiSection}>
+              <FadeInSlide index={1}>
+                <View style={styles.grid}>
+                  <KpiTile label={t("attendancePct")} value={`${data.attendance_pct}%`} icon={<CalendarCheck size={16} color={colors.success} />} tone="green" />
+                  <ScalePressable style={{ flex: 1 }} onPress={() => router.push("/student-tools/homework")}>
+                    <KpiTile label={t("pendingHomework")} value={String(data.pending_homework_count)} hint="Tap to submit" icon={<BookOpen size={16} color={colors.accent} />} tone="amber" />
+                  </ScalePressable>
+                </View>
+              </FadeInSlide>
+              <FadeInSlide index={2}>
+                <View style={styles.grid}>
+                  <KpiTile label={t("upcomingExams")} value={String(data.upcoming_exams_count)} icon={<Award size={16} color={colors.secondary} />} tone="blue" />
+                  <ScalePressable style={{ flex: 1 }} onPress={() => router.push(`/fees/student/${data.student_id}`)}>
+                    <KpiTile label={t("pendingFees")} value={formatINR(data.pending_fee_paise)} hint="Tap to pay / receipts" icon={<CreditCard size={16} color={data.pending_fee_paise > 0 ? colors.error : colors.success} />} tone={data.pending_fee_paise > 0 ? "red" : "green"} />
+                  </ScalePressable>
+                </View>
+              </FadeInSlide>
+            </View>
 
             <FadeInSlide index={3}>
-              <Text style={styles.sectionTitle}>{t("todaySchedule")}</Text>
+              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t("todaySchedule")}</Text>
               <Card style={{ marginTop: 8 }}>
                 {data.today_schedule.length === 0 ? (
                   <EmptyState title="No classes scheduled today" subtitle="Check Academics for your full weekly timetable." />
                 ) : (
                   data.today_schedule.map((slot, idx) => (
-                    <View key={slot.id} style={[styles.row, idx > 0 && styles.rowBorder]}>
+                    <View key={slot.id} style={[styles.row, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>{slot.subject_name}</Text>
-                        <Text style={styles.rowSub}>{slot.teacher_name} · {slot.room_name}</Text>
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{slot.subject_name}</Text>
+                        <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{slot.teacher_name} · {slot.room_name}</Text>
                       </View>
                       <Badge label={formatTimeShort(slot.start_time)} tone="blue" />
                     </View>
@@ -136,16 +156,16 @@ export default function StudentDashboardScreen() {
             </FadeInSlide>
 
             <FadeInSlide index={4}>
-              <Text style={styles.sectionTitle}>{t("recentResults")}</Text>
+              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t("recentResults")}</Text>
               <Card style={{ marginTop: 8 }}>
                 {data.recent_results.length === 0 ? (
                   <EmptyState title="No published results yet" subtitle="Scores appear here once exams are published." />
                 ) : (
                   data.recent_results.map((r, idx) => (
-                    <View key={`${r.exam_title}-${r.subject_name}`} style={[styles.row, idx > 0 && styles.rowBorder]}>
+                    <View key={`${r.exam_title}-${r.subject_name}`} style={[styles.row, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>{r.exam_title}</Text>
-                        <Text style={styles.rowSub}>{r.subject_name}</Text>
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{r.exam_title}</Text>
+                        <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{r.subject_name}</Text>
                       </View>
                       <Badge label={r.is_absent ? "Absent" : `${r.marks_obtained}/${r.max_marks}`} tone={r.is_absent ? "red" : "green"} />
                     </View>
@@ -156,15 +176,16 @@ export default function StudentDashboardScreen() {
 
             {data.latest_announcements.length > 0 ? (
               <FadeInSlide index={5}>
-                <Text style={styles.sectionTitle}>{t("announcements")}</Text>
+                <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t("announcements")}</Text>
                 <Card style={{ marginTop: 8 }}>
                   {data.latest_announcements.map((a, idx) => (
-                    <View key={a.id} style={[styles.row, idx > 0 && styles.rowBorder]}>
-                      <Megaphone size={16} color={colors.primary} style={{ marginRight: 10 }} />
+                    <View key={a.id} style={[styles.row, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}>
+                      <Megaphone size={16} color={palette.secondary} style={{ marginRight: 10 }} />
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>{a.title}</Text>
-                        <Text style={styles.rowSub} numberOfLines={2}>{a.body}</Text>
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{a.title}</Text>
+                        <Text style={[styles.rowSub, { color: palette.textSecondary }]} numberOfLines={2}>{a.body}</Text>
                       </View>
+                      <LiquidHeart liked={Boolean(likedNotices[a.id])} onToggle={() => toggleNoticeLike(a.id)} size={18} />
                     </View>
                   ))}
                 </Card>
@@ -172,6 +193,7 @@ export default function StudentDashboardScreen() {
             ) : null}
           </>
         ) : null}
+        </SkeletonHandoff>
       </ScrollView>
     </SafeAreaView>
   );
@@ -188,7 +210,8 @@ const styles = StyleSheet.create({
   toolsRow: { gap: 8, paddingVertical: 2 },
   toolCard: { flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radii.full, paddingHorizontal: 14, paddingVertical: 9 },
   toolLabel: { fontSize: 13, fontWeight: "700", color: colors.textPrimary },
-  grid: { flexDirection: "row", gap: spacing.md },
+  kpiSection: { gap: 14, marginVertical: 4 },
+  grid: { flexDirection: "row", gap: 14 },
   sectionTitle: { fontSize: 16, fontWeight: "800", color: colors.textPrimary, marginTop: 6 },
   row: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
   rowBorder: { borderTopWidth: 1, borderTopColor: colors.border },

@@ -1,35 +1,38 @@
 import React from "react";
-import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ShieldCheck } from "lucide-react-native";
 import { formatDateIST } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function AdminAuditLogsScreen() {
+  const palette = useThemeColors();
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["audit-logs"],
     queryFn: api.listAuditLogs,
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ArrowLeft size={20} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <ArrowLeft size={20} color={palette.primary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Security & Audit Trail</Text>
-            <Text style={styles.sub}>Recent sensitive admin & staff actions</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>Security & Audit Trail</Text>
+            <Text style={[styles.sub, { color: palette.textMuted }]}>Recent sensitive admin & staff actions</Text>
           </View>
-          <View style={styles.shield}>
-            <ShieldCheck size={18} color={colors.primary} />
+          <View style={[styles.shield, { backgroundColor: palette.primaryLight }]}>
+            <ShieldCheck size={18} color={palette.primary} />
           </View>
         </View>
 
@@ -47,12 +50,12 @@ export default function AdminAuditLogsScreen() {
             <Card key={log.id} style={styles.card}>
               <View style={styles.rowBetween}>
                 <Badge label={log.action.replace(/_/g, " ").toUpperCase()} tone="navy" />
-                <Text style={styles.date}>{formatDateIST(log.created_at)}</Text>
+                <Text style={[styles.date, { color: palette.textMuted }]}>{formatDateIST(log.created_at)}</Text>
               </View>
-              <Text style={styles.entity}>
+              <Text style={[styles.entity, { color: palette.textPrimary }]}>
                 {log.entity_type}{log.entity_id ? ` · ID: ${log.entity_id.slice(0, 8)}...` : ""}
               </Text>
-              <Text style={styles.actor}>Actor Role: {log.actor_role.toUpperCase()}</Text>
+              <Text style={[styles.actor, { color: palette.secondary }]}>Actor Role: {log.actor_role.toUpperCase()}</Text>
             </Card>
           ))
         )}

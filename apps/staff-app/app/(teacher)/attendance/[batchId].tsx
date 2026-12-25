@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2 } from "lucide-react-native";
@@ -9,7 +10,8 @@ import { makeIdempotencyKey } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { savePendingAttendanceDraft } from "@/services/storage/sqlite";
 import { Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 function isoDateOffset(daysAgo: number): string {
   const d = new Date();
@@ -18,6 +20,7 @@ function isoDateOffset(daysAgo: number): string {
 }
 
 export default function MarkBatchAttendanceScreen() {
+  const palette = useThemeColors();
   const { batchId } = useLocalSearchParams<{ batchId: string }>();
   const qc = useQueryClient();
   const [selectedDate, setSelectedDate] = useState(isoDateOffset(0));
@@ -118,18 +121,18 @@ export default function MarkBatchAttendanceScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <ArrowLeft size={20} color={colors.primary} />
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <ArrowLeft size={20} color={palette.primary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title} numberOfLines={1}>{data?.batch.name ?? "Mark Attendance"}</Text>
-          <Text style={styles.sub}>{selectedDate} · Server v{data?.current_version ?? 0}</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]} numberOfLines={1}>{data?.batch.name ?? "Mark Attendance"}</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>{selectedDate} · Server v{data?.current_version ?? 0}</Text>
         </View>
-        <TouchableOpacity style={styles.allBtn} onPress={markAllPresent}>
-          <CheckCircle2 size={14} color={colors.success} />
-          <Text style={styles.allText}>All P</Text>
+        <TouchableOpacity style={[styles.allBtn, { backgroundColor: palette.successLight }]} onPress={markAllPresent}>
+          <CheckCircle2 size={14} color={palette.success} />
+          <Text style={[styles.allText, { color: palette.success }]}>All P</Text>
         </TouchableOpacity>
       </View>
 
@@ -142,19 +145,19 @@ export default function MarkBatchAttendanceScreen() {
           return (
             <TouchableOpacity
               key={d.date}
-              style={[styles.datePill, active && styles.datePillActive]}
+              style={[styles.datePill, { backgroundColor: palette.surface, borderColor: palette.border }, active && { backgroundColor: palette.primary, borderColor: palette.primary }]}
               onPress={() => setSelectedDate(d.date)}
             >
-              <Text style={[styles.dateText, active && { color: colors.white }]}>{d.label} ({d.date.slice(5)})</Text>
+              <Text style={[styles.dateText, { color: palette.textSecondary }, active && { color: colors.white }]}>{d.label} ({d.date.slice(5)})</Text>
             </TouchableOpacity>
           );
         })}
       </View>
 
-      <View style={styles.summaryBar}>
-        <Text style={[styles.sumItem, { color: colors.success }]}>Present: {counts.present}</Text>
-        <Text style={[styles.sumItem, { color: colors.error }]}>Absent: {counts.absent}</Text>
-        <Text style={[styles.sumItem, { color: "#B45309" }]}>Late: {counts.late}</Text>
+      <View style={[styles.summaryBar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+        <Text style={[styles.sumItem, { color: palette.success }]}>Present: {counts.present}</Text>
+        <Text style={[styles.sumItem, { color: palette.error }]}>Absent: {counts.absent}</Text>
+        <Text style={[styles.sumItem, { color: palette.accent }]}>Late: {counts.late}</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -173,8 +176,8 @@ export default function MarkBatchAttendanceScreen() {
             return (
               <Card key={st.student_id} style={styles.studentRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.stName}>{st.full_name}</Text>
-                  <Text style={styles.stAdm}>{st.admission_number}</Text>
+                  <Text style={[styles.stName, { color: palette.textPrimary }]}>{st.full_name}</Text>
+                  <Text style={[styles.stAdm, { color: palette.textMuted }]}>{st.admission_number}</Text>
                 </View>
                 <View style={styles.btnGroup}>
                   {(
@@ -191,10 +194,11 @@ export default function MarkBatchAttendanceScreen() {
                         onPress={() => setStatuses((prev) => ({ ...prev, [st.student_id]: opt.code }))}
                         style={[
                           styles.tapBtn,
+                          { borderColor: palette.border, backgroundColor: palette.surfaceAlt },
                           isSelected && { backgroundColor: opt.activeBg, borderColor: opt.activeBg },
                         ]}
                       >
-                        <Text style={[styles.tapText, isSelected && { color: colors.white }]}>{opt.label}</Text>
+                        <Text style={[styles.tapText, { color: palette.textSecondary }, isSelected && { color: colors.white }]}>{opt.label}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -206,7 +210,7 @@ export default function MarkBatchAttendanceScreen() {
       </ScrollView>
 
       {data && data.students.length > 0 ? (
-        <View style={styles.footer}>
+        <View style={[styles.footer, { backgroundColor: palette.surface, borderTopColor: palette.border }]}>
           <PrimaryButton
             title={submitMut.isPending ? "Submitting…" : "Submit Attendance"}
             loading={submitMut.isPending}

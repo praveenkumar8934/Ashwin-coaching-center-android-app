@@ -1,13 +1,16 @@
 import React from "react";
-import { Alert, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, X } from "lucide-react-native";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function LeaveApprovalsScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({ queryKey: ["leaves"], queryFn: () => api.listLeaves() });
 
@@ -21,25 +24,25 @@ export default function LeaveApprovalsScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><ArrowLeft size={20} color={colors.primary} /></TouchableOpacity>
-          <Text style={styles.title}>Leave Approvals</Text>
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}><ArrowLeft size={20} color={palette.primary} /></TouchableOpacity>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Leave Approvals</Text>
         </View>
 
         {isLoading ? <SkeletonBox height={100} /> : isError ? <ErrorState message={(error as Error).message} onRetry={refetch} /> : !data || data.length === 0 ? <EmptyState title="No leave requests" subtitle="Pending student and staff leave requests appear here." /> : (
           data.map((lr) => (
             <Card key={lr.id} style={{ gap: 8 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={styles.name}>{lr.student_name ?? lr.applicant_name}</Text>
+                <Text style={[styles.name, { color: palette.textPrimary }]}>{lr.student_name ?? lr.applicant_name}</Text>
                 <Badge label={lr.status} tone={lr.status === "approved" ? "green" : lr.status === "rejected" ? "red" : "amber"} />
               </View>
-              <Text style={styles.sub}>Requested by {lr.applicant_name} · {lr.from_date} to {lr.to_date}</Text>
-              <Text style={styles.reason}>{lr.reason}</Text>
+              <Text style={[styles.sub, { color: palette.textSecondary }]}>Requested by {lr.applicant_name} · {lr.from_date} to {lr.to_date}</Text>
+              <Text style={[styles.reason, { color: palette.textPrimary }]}>{lr.reason}</Text>
 
               {lr.status === "pending" ? (
                 <View style={{ flexDirection: "row", gap: 10, marginTop: 4 }}>

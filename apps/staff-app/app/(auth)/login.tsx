@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Image,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,62 +10,37 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as Device from "expo-device";
 import * as WebBrowser from "expo-web-browser";
-import * as Google from "expo-auth-session/providers/google";
-import { Lock, Smartphone } from "lucide-react-native";
-import { normalizeIndianPhone } from "@coachingos/shared-utils";
-import { ALLOWED_STAFF_APP_ROLES, api, getDashboardRouteForRole } from "@/services/api";
+import { makeRedirectUri } from "expo-auth-session";
+import { Eye, EyeOff, Lock, Mail, ShieldCheck, User } from "lucide-react-native";
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import { ALLOWED_STAFF_APP_ROLES, API_BASE_URL, api, getDashboardRouteForRole } from "@/services/api";
 import { clearRefreshToken, getOrCreateDeviceId, saveRefreshToken } from "@/services/storage/secure-store";
 import { useAuthStore } from "@/store/authStore";
-import { useT } from "@/hooks/useT";
-import { Badge, Card, PrimaryButton } from "@/components/ui/Primitives";
+import { PrimaryButton } from "@/components/ui/Primitives";
+import { GlidingSegmentedTabs } from "@/components/ui/Motion";
+import { EmergingLoginCard, FlyingLogoHero } from "@/components/LoginIntroHero";
 import { colors, radii, spacing } from "@/theme/tokens";
-
-const DEV_ACCOUNTS = [
-  { label: "Admin", phone: "9820010002" },
-  { label: "Teacher", phone: "9820010005" },
-];
 
 WebBrowser.maybeCompleteAuthSession();
 
 export default function StaffAppLoginScreen() {
-  const t = useT();
   const sessionExpiredBanner = useAuthStore((s) => s.sessionExpiredBanner);
   const setSession = useAuthStore((s) => s.setSession);
 
-  const [step, setStep] = useState<"phone" | "otp">("phone");
-  const [phoneInput, setPhoneInput] = useState("");
-  const [normalizedPhone, setNormalizedPhone] = useState("");
-  const [otpInput, setOtpInput] = useState("");
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
-  const [resendTimer, setResendTimer] = useState(0);
+  const [mode, setMode] = useState<"signin" | "teacher_signup">("signin");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const googleConfigured = Boolean(
-    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID
-  );
-  const [googleRequest, googleResponse, promptGoogleAsync] = Google.useIdTokenAuthRequest({
-    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "not-configured",
-    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ?? "not-configured",
-    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? "not-configured",
-  });
-
-  useEffect(() => {
-    if (googleResponse?.type === "success") {
-      const idToken = googleResponse.params?.id_token;
-      if (idToken) {
-        void handleGoogleIdToken(idToken);
-      }
-    } else if (googleResponse?.type === "error") {
-      setError("Google Sign-In was cancelled or failed.");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [googleResponse]);
-
-  const completeSessionLogin = async (tokens: Awaited<ReturnType<typeof api.verifyOtp>>) => {
+  const completeSessionLogin = async (tokens: Awaited<ReturnType<typeof api.emailLogin>>) => {
     if (!ALLOWED_STAFF_APP_ROLES.has(tokens.user.role_code)) {
       try {
         await api.logout(tokens.refresh_token, null);
@@ -74,10 +48,8 @@ export default function StaffAppLoginScreen() {
         // ignore
       }
       await clearRefreshToken();
-      setStep("phone");
-      setOtpInput("");
       setError(
-        `This app is for Admin, Teachers & Management only. "${tokens.user.role_name}" accounts should use the Student app or Web ERP.`
+        `This app is for Admin, Teachers & Management only. "${tokens.user.role_name}" accounts should use the Student app.`
       );
       return;
     }
@@ -91,16 +63,81 @@ export default function StaffAppLoginScreen() {
     router.replace(getDashboardRouteForRole(tokens.user.role_code) as never);
   };
 
-  const handleGoogleIdToken = async (idToken: string) => {
+  const handleEmailSubmit = async () => {
     setError(null);
+    const cleanEmail = email.trim().toLowerCase();
+    if (mode === "teacher_signup" && fullName.trim().length < 2) {
+      setError("Please enter your full name (at least 2 characters).");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+
     setLoading(true);
     try {
       const deviceId = await getOrCreateDeviceId();
       const deviceName = Device.modelName ? `${Device.brand ?? ""} ${Device.modelName}`.trim() : "Android Device";
-      const tokens = await api.googleLogin({
-        id_token: idToken,
+      const tokens =
+        mode === "teacher_signup"
+          ? await api.emailRegister({
+              full_name: fullName.trim(),
+              email: cleanEmail,
+              password,
+              account_role: "teacher",
+              device_id: deviceId,
+              device_name: deviceName,
+            })
+          : await api.emailLogin({
+              email: cleanEmail,
+              password,
+              device_id: deviceId,
+              device_name: deviceName,
+            });
+      await completeSessionLogin(tokens);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Authentication failed.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const redirectUri = makeRedirectUri({ path: "auth" });
+      const startUrl = `${API_BASE_URL.replace(/\/+$/, "")}/api/v1/auth/neon-google/start?app_redirect=${encodeURIComponent(redirectUri)}`;
+      const result = await WebBrowser.openAuthSessionAsync(startUrl, redirectUri);
+      if (result.type !== "success" || !result.url) {
+        if (result.type !== "cancel" && result.type !== "dismiss") {
+          setError("Google Sign-In did not complete.");
+        }
+        return;
+      }
+      const parsed = new URL(result.url);
+      const errMsg = parsed.searchParams.get("error");
+      if (errMsg) {
+        setError(errMsg);
+        return;
+      }
+      const neonToken = parsed.searchParams.get("neon_token");
+      if (!neonToken) {
+        setError("Google login token was not returned.");
+        return;
+      }
+      const deviceId = await getOrCreateDeviceId();
+      const deviceName = Device.modelName ? `${Device.brand ?? ""} ${Device.modelName}`.trim() : "Android Device";
+      const tokens = await api.exchangeNeonGoogleToken({
+        token: neonToken,
         device_id: deviceId,
         device_name: deviceName,
+        allow_teacher_signup: mode === "teacher_signup",
       });
       await completeSessionLogin(tokens);
     } catch (e) {
@@ -110,80 +147,75 @@ export default function StaffAppLoginScreen() {
     }
   };
 
-  useEffect(() => {
-    if (resendTimer <= 0) return;
-    const id = setInterval(() => setResendTimer((v) => Math.max(0, v - 1)), 1000);
-    return () => clearInterval(id);
-  }, [resendTimer]);
-
-  const handleRequestOtp = async (overridePhone?: string) => {
-    setError(null);
-    const norm = normalizeIndianPhone(overridePhone ?? phoneInput);
-    if (!norm) {
-      setError("Enter a valid 10-digit Indian mobile number.");
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await api.requestOtp(norm, "login");
-      setNormalizedPhone(res.phone);
-      setDevOtpHint(res.dev_otp_code ?? null);
-      setResendTimer(res.resend_after_seconds);
-      setStep("otp");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not send OTP.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    setError(null);
-    if (!/^\d{6}$/.test(otpInput.trim())) {
-      setError("Enter the 6-digit verification code.");
-      return;
-    }
-    setLoading(true);
-    try {
-      const deviceId = await getOrCreateDeviceId();
-      const deviceName = Device.modelName ? `${Device.brand ?? ""} ${Device.modelName}`.trim() : "Android Device";
-      const tokens = await api.verifyOtp({
-        phone: normalizedPhone,
-        code: otpInput.trim(),
-        device_id: deviceId,
-        device_name: deviceName,
-      });
-      await completeSessionLogin(tokens);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "OTP verification failed.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const isDev = (process.env.EXPO_PUBLIC_APP_ENV ?? "development") === "development";
-
   return (
-    <SafeAreaView style={styles.root}>
+    <View style={styles.root}>
+      {/* Modern Geometric Mesh & Glowing Orbs Background */}
+      <View style={styles.bgSvgWrap} pointerEvents="none">
+        <Svg width="100%" height="100%" viewBox="0 0 400 820" preserveAspectRatio="xMidYMid slice">
+          <Defs>
+            <LinearGradient id="staffBgMesh" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0%" stopColor="#DDE7F5" />
+              <Stop offset="50%" stopColor="#E6ECF5" />
+              <Stop offset="100%" stopColor="#D4E0F2" />
+            </LinearGradient>
+            <LinearGradient id="staffOrbBlue" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0%" stopColor="#2563EB" stopOpacity="0.22" />
+              <Stop offset="100%" stopColor="#60A5FA" stopOpacity="0.02" />
+            </LinearGradient>
+            <LinearGradient id="staffOrbAmber" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0%" stopColor="#F59E0B" stopOpacity="0.18" />
+              <Stop offset="100%" stopColor="#FBBF24" stopOpacity="0.02" />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="400" height="820" fill="url(#staffBgMesh)" />
+          <Circle cx="340" cy="95" r="145" fill="url(#staffOrbBlue)" />
+          <Circle cx="340" cy="95" r="95" stroke="rgba(255,255,255,0.55)" strokeWidth="1.5" fill="none" />
+          <Circle cx="48" cy="240" r="110" fill="url(#staffOrbAmber)" />
+          <Circle cx="320" cy="680" r="150" fill="url(#staffOrbBlue)" />
+          <Circle cx="70" cy="720" r="120" fill="url(#staffOrbAmber)" />
+          <Path d="M-20,165 Q200,225 420,145" stroke="rgba(255,255,255,0.65)" strokeWidth="2" fill="none" />
+          <Path d="M-20,640 Q200,585 420,655" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" fill="none" />
+        </Svg>
+      </View>
+
+      <SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.hero}>
-            <Image source={require("../../assets/images/logo.jpg")} style={styles.logo} resizeMode="contain" />
-            <Badge label="ADMIN, TEACHER & MANAGEMENT APP" tone="navy" />
-          </View>
+          <FlyingLogoHero
+            logoSource={require("../../assets/images/logo.jpg")}
+            portalLabel="ADMIN, TEACHER & MANAGEMENT"
+          />
 
           {sessionExpiredBanner ? (
             <View style={styles.expiredBox}>
-              <Text style={styles.expiredText}>Your session expired. Please verify your mobile number to sign in again.</Text>
+              <Text style={styles.expiredText}>Your session expired. Please sign in again to continue.</Text>
             </View>
           ) : null}
 
-          <Card style={styles.formCard}>
-            <Text style={styles.cardTitle}>{step === "phone" ? "Staff & Management Login" : "Verify OTP"}</Text>
+          <EmergingLoginCard>
+          <View style={styles.formCard}>
+            <View style={{ marginBottom: 14 }}>
+              <GlidingSegmentedTabs
+                forceLight
+                value={mode}
+                onChange={(next) => {
+                  setMode(next);
+                  setError(null);
+                }}
+                tabs={[
+                  { key: "signin", label: "Staff & Admin" },
+                  { key: "teacher_signup", label: "Teacher Sign Up" },
+                ]}
+              />
+            </View>
+
+            <Text style={styles.cardTitle}>
+              {mode === "teacher_signup" ? "New Teacher Registration" : "Staff & Admin Login"}
+            </Text>
             <Text style={styles.cardSub}>
-              {step === "phone"
-                ? "Sign in with your registered staff or teacher mobile number."
-                : `${t("otpSentTo")} ${normalizedPhone}`}
+              {mode === "teacher_signup"
+                ? "Create your teacher account, submit your profile, and wait for Admin permission."
+                : "Admin can sign in directly with Google or Email & Password."}
             </Text>
 
             {error ? (
@@ -192,131 +224,235 @@ export default function StaffAppLoginScreen() {
               </View>
             ) : null}
 
-            {step === "phone" ? (
+            {mode === "teacher_signup" ? (
               <>
-                <Text style={styles.label}>{t("enterMobile")}</Text>
-                <View style={styles.inputRow}>
-                  <Smartphone size={18} color={colors.textMuted} />
-                  <Text style={styles.prefix}>+91</Text>
+                <Text style={styles.label}>Full Name</Text>
+                <View style={[styles.inputRow, { marginBottom: 12 }, focusedField === "name" && styles.inputRowFocused]}>
+                  <User size={18} color={focusedField === "name" ? colors.secondary : colors.textMuted} />
                   <TextInput
                     style={styles.input}
-                    keyboardType="phone-pad"
-                    maxLength={10}
-                    placeholder="98200 10001"
+                    placeholder="Enter your full name"
                     placeholderTextColor={colors.textMuted}
-                    value={phoneInput}
-                    onChangeText={(txt) => setPhoneInput(txt.replace(/\D/g, ""))}
+                    value={fullName}
+                    onChangeText={setFullName}
+                    onFocus={() => setFocusedField("name")}
+                    onBlur={() => setFocusedField(null)}
                   />
                 </View>
-
-                <PrimaryButton title={t("sendOtp")} onPress={() => handleRequestOtp()} loading={loading} style={{ marginTop: 18 }} />
-
-                <PrimaryButton
-                  title="Continue with Google"
-                  variant="outline"
-                  disabled={loading || !googleRequest}
-                  onPress={() => {
-                    if (!googleConfigured) {
-                      setError("Google Sign-In requires EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID / ANDROID_CLIENT_ID in .env.");
-                      return;
-                    }
-                    void promptGoogleAsync();
-                  }}
-                  style={{ marginTop: 10 }}
-                />
               </>
-            ) : (
-              <>
-                {devOtpHint ? (
-                  <View style={styles.devOtpBox}>
-                    <Text style={styles.devOtpText}>Dev Mode OTP: </Text>
-                    <TouchableOpacity onPress={() => setOtpInput(devOtpHint)}>
-                      <Text style={styles.devOtpCode}>{devOtpHint} (Tap to fill)</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : null}
+            ) : null}
 
-                <Text style={styles.label}>{t("enterOtp")}</Text>
-                <View style={styles.inputRow}>
-                  <Lock size={18} color={colors.textMuted} />
-                  <TextInput
-                    style={[styles.input, styles.otpText]}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    placeholder="• • • • • •"
-                    placeholderTextColor={colors.textMuted}
-                    value={otpInput}
-                    onChangeText={(txt) => setOtpInput(txt.replace(/\D/g, ""))}
-                  />
-                </View>
-
-                <PrimaryButton title={t("verifyOtp")} onPress={handleVerifyOtp} loading={loading} style={{ marginTop: 18 }} />
-
-                <View style={styles.otpFooter}>
-                  <TouchableOpacity onPress={() => { setStep("phone"); setOtpInput(""); setError(null); }}>
-                    <Text style={styles.linkText}>{t("changeNumber")}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity disabled={resendTimer > 0 || loading} onPress={() => handleRequestOtp(normalizedPhone)}>
-                    <Text style={[styles.linkText, resendTimer > 0 && { color: colors.textMuted }]}>
-                      {resendTimer > 0 ? `${t("resendOtp")} (${resendTimer}s)` : t("resendOtp")}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
-          </Card>
-
-          {isDev && step === "phone" ? (
-            <View style={styles.devPanel}>
-              <Badge label="DEV MODE — STAFF & TEACHER ACCOUNTS" tone="amber" />
-              <View style={styles.devGrid}>
-                {DEV_ACCOUNTS.map((acc) => (
-                  <TouchableOpacity
-                    key={acc.phone}
-                    style={styles.devChip}
-                    onPress={() => {
-                      setPhoneInput(acc.phone);
-                      void handleRequestOtp(acc.phone);
-                    }}
-                  >
-                    <Text style={styles.devChipRole}>{acc.label}</Text>
-                    <Text style={styles.devChipPhone}>{acc.phone}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+            <Text style={styles.label}>Email Address</Text>
+            <View style={[styles.inputRow, { marginBottom: 12 }, focusedField === "email" && styles.inputRowFocused]}>
+              <Mail size={18} color={focusedField === "email" ? colors.secondary : colors.textMuted} />
+              <TextInput
+                style={styles.input}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="admin@ashwincoaching.in"
+                placeholderTextColor={colors.textMuted}
+                value={email}
+                onChangeText={setEmail}
+                onFocus={() => setFocusedField("email")}
+                onBlur={() => setFocusedField(null)}
+              />
             </View>
-          ) : null}
+
+            <Text style={styles.label}>Password</Text>
+            <View style={[styles.inputRow, focusedField === "password" && styles.inputRowFocused]}>
+              <Lock size={18} color={focusedField === "password" ? colors.secondary : colors.textMuted} />
+              <TextInput
+                style={styles.input}
+                secureTextEntry={!showPassword}
+                placeholder="Minimum 6 characters"
+                placeholderTextColor={colors.textMuted}
+                value={password}
+                onChangeText={setPassword}
+                onFocus={() => setFocusedField("password")}
+                onBlur={() => setFocusedField(null)}
+              />
+              <TouchableOpacity onPress={() => setShowPassword((v) => !v)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                {showPassword ? <EyeOff size={18} color={colors.textMuted} /> : <Eye size={18} color={colors.textMuted} />}
+              </TouchableOpacity>
+            </View>
+
+            <PrimaryButton
+              title={mode === "teacher_signup" ? "Create Teacher Account" : "Sign In"}
+              onPress={() => { void handleEmailSubmit(); }}
+              loading={loading}
+              style={{ marginTop: 18, backgroundColor: colors.primary, borderRadius: 16, height: 54 }}
+            />
+
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>OR CONTINUE WITH</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            <TouchableOpacity
+              style={styles.googleBtn}
+              disabled={loading}
+              activeOpacity={0.82}
+              onPress={() => { void handleGoogleLogin(); }}
+            >
+              <Svg width={20} height={20} viewBox="0 0 24 24">
+                <Path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
+                <Path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
+                <Path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
+                <Path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
+              </Svg>
+              <Text style={styles.googleBtnText}>
+                {mode === "teacher_signup" ? "Register Teacher with Google" : "Continue with Google (Admin / Staff)"}
+              </Text>
+            </TouchableOpacity>
+
+            <View style={styles.trustRow}>
+              <ShieldCheck size={14} color={colors.success} />
+              <Text style={styles.trustText}>Admin & Teacher Role-Based Access Control</Text>
+            </View>
+          </View>
+          </EmergingLoginCard>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  scroll: { flexGrow: 1, padding: spacing.xl, justifyContent: "center" },
-  hero: { alignItems: "center", marginBottom: 18, gap: 8 },
-  logo: { width: 136, height: 136, borderRadius: 20 },
+  root: { flex: 1, backgroundColor: "#E6ECF5" },
+  bgSvgWrap: { ...StyleSheet.absoluteFill },
+  scroll: { flexGrow: 1, paddingHorizontal: spacing.xl, paddingTop: 24, paddingBottom: 36, justifyContent: "flex-start" },
+  hero: { alignItems: "center", marginBottom: 20, gap: 10 },
+  logoOuterShadow: {
+    borderRadius: 30,
+    shadowColor: "#FFFFFF",
+    shadowOffset: { width: -6, height: -6 },
+    shadowOpacity: 0.9,
+    shadowRadius: 12,
+  },
+  logoShell: {
+    padding: 10,
+    backgroundColor: "#E6ECF5",
+    borderRadius: 30,
+    borderTopWidth: 2,
+    borderLeftWidth: 2,
+    borderBottomWidth: 2,
+    borderRightWidth: 2,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "#FFFFFF",
+    borderBottomColor: "#C1CCE0",
+    borderRightColor: "#C7D2E4",
+    shadowColor: "#94A3B8",
+    shadowOffset: { width: 8, height: 8 },
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    elevation: 9,
+  },
+  logo: { width: 84, height: 84, borderRadius: 20 },
+  brandTitle: { fontSize: 22, fontWeight: "800", color: "#173B68", letterSpacing: 0.2 },
+  portalPill: {
+    backgroundColor: "#E6ECF5",
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    borderTopWidth: 1.5,
+    borderLeftWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderRightWidth: 1.5,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "#FFFFFF",
+    borderBottomColor: "#C1CCE0",
+    borderRightColor: "#C7D2E4",
+    shadowColor: "#94A3B8",
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  portalPillText: { fontSize: 10, fontWeight: "800", color: "#2563EB", letterSpacing: 0.9 },
   expiredBox: { backgroundColor: colors.accentLight, borderRadius: radii.md, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: "#FCD34D" },
   expiredText: { color: "#92400E", fontSize: 13, fontWeight: "600" },
-  formCard: { padding: spacing.xl },
-  cardTitle: { fontSize: 19, fontWeight: "800", color: colors.textPrimary },
-  cardSub: { fontSize: 13, color: colors.textSecondary, marginTop: 4, marginBottom: 16 },
-  errorBox: { backgroundColor: colors.errorLight, padding: 10, borderRadius: radii.sm, marginBottom: 12 },
+  formCard: {
+    backgroundColor: "#E6ECF5",
+    borderRadius: 28,
+    borderTopWidth: 2,
+    borderLeftWidth: 2,
+    borderBottomWidth: 2,
+    borderRightWidth: 2,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "#FFFFFF",
+    borderBottomColor: "#C1CCE0",
+    borderRightColor: "#C7D2E4",
+    padding: spacing.xl,
+    shadowColor: "#8FA0B8",
+    shadowOffset: { width: 10, height: 10 },
+    shadowOpacity: 0.45,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  modeRow: { flexDirection: "row", backgroundColor: "#DCE4F0", borderRadius: radii.md, padding: 4, marginBottom: 16, gap: 4 },
+  modeTab: { flex: 1, paddingVertical: 9, borderRadius: radii.sm, alignItems: "center" },
+  modeTabActive: { backgroundColor: colors.primary },
+  modeText: { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
+  modeTextActive: { color: colors.white },
+  cardTitle: { fontSize: 22, fontWeight: "800", color: "#173B68", letterSpacing: -0.3 },
+  cardSub: { fontSize: 13, color: "#475569", marginTop: 4, marginBottom: 16, lineHeight: 19 },
+  errorBox: { backgroundColor: colors.errorLight, padding: 12, borderRadius: 12, marginBottom: 12 },
   errorText: { color: colors.error, fontSize: 13, fontWeight: "600" },
-  label: { fontSize: 12, fontWeight: "700", color: colors.textSecondary, marginBottom: 6 },
-  inputRow: { flexDirection: "row", alignItems: "center", borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radii.md, height: 52, paddingHorizontal: 14, gap: 8 },
-  prefix: { fontSize: 15, fontWeight: "700", color: colors.textPrimary },
-  input: { flex: 1, fontSize: 16, fontWeight: "600", color: colors.textPrimary },
-  otpText: { letterSpacing: 6, fontSize: 18, fontWeight: "800" },
-  otpFooter: { flexDirection: "row", justifyContent: "space-between", marginTop: 16 },
-  linkText: { fontSize: 13, fontWeight: "700", color: colors.secondary },
-  devOtpBox: { backgroundColor: colors.secondaryLight, padding: 10, borderRadius: radii.sm, marginBottom: 14, flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
-  devOtpText: { fontSize: 12, color: colors.textSecondary },
-  devOtpCode: { fontSize: 13, fontWeight: "800", color: colors.secondary },
-  devPanel: { marginTop: 22, gap: 10, alignItems: "center" },
-  devGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" },
-  devChip: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 14, paddingVertical: 8, alignItems: "center" },
-  devChipRole: { fontSize: 12, fontWeight: "800", color: colors.primary },
-  devChipPhone: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  label: { fontSize: 12, fontWeight: "700", color: "#334155", marginBottom: 6, letterSpacing: 0.2 },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#DCE4F0",
+    borderTopWidth: 1.5,
+    borderLeftWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderRightWidth: 1.5,
+    borderTopColor: "#BFCAD9",
+    borderLeftColor: "#BFCAD9",
+    borderBottomColor: "#FFFFFF",
+    borderRightColor: "#FFFFFF",
+    borderRadius: 16,
+    height: 54,
+    paddingHorizontal: 14,
+    gap: 10,
+  },
+  inputRowFocused: {
+    borderTopColor: colors.secondary,
+    borderLeftColor: colors.secondary,
+    borderBottomColor: colors.secondary,
+    borderRightColor: colors.secondary,
+    backgroundColor: "#EDF2F8",
+  },
+  input: { flex: 1, fontSize: 15, fontWeight: "600", color: "#0F172A" },
+  googleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    height: 54,
+    borderRadius: 16,
+    backgroundColor: "#E6ECF5",
+    borderTopWidth: 2,
+    borderLeftWidth: 2,
+    borderBottomWidth: 2,
+    borderRightWidth: 2,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "#FFFFFF",
+    borderBottomColor: "#C1CCE0",
+    borderRightColor: "#C7D2E4",
+    shadowColor: "#94A3B8",
+    shadowOffset: { width: 5, height: 5 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  googleBtnText: { fontSize: 15, fontWeight: "700", color: "#173B68" },
+  dividerRow: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 14 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: "#CBD5E1" },
+  dividerText: { fontSize: 11, fontWeight: "800", color: "#64748B" },
+  trustRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 16 },
+  trustText: { fontSize: 11, color: "#64748B", fontWeight: "600" },
 });

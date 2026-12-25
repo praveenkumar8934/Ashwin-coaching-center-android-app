@@ -1,13 +1,16 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus } from "lucide-react-native";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function ManageMaterialsScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [batchId, setBatchId] = useState("");
@@ -40,19 +43,19 @@ export default function ManageMaterialsScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><ArrowLeft size={20} color={colors.primary} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}><ArrowLeft size={20} color={palette.primary} /></TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Study Materials</Text>
-          <Text style={styles.sub}>Share PDFs, worksheets & video links</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Study Materials</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>Share PDFs, worksheets & video links</Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => { if (batches?.[0] && !batchId) setBatchId(batches[0].id); setOpen(true); }}>
+        <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.primary }]} onPress={() => { if (batches?.[0] && !batchId) setBatchId(batches[0].id); setOpen(true); }}>
           <Plus size={16} color={colors.white} /><Text style={styles.addText}>Publish</Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}>
+      <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}>
         {isLoading ? <SkeletonBox height={100} /> : isError ? <ErrorState message={(error as Error).message} onRetry={refetch} /> : !data || data.length === 0 ? (
           <EmptyState title="No materials published" subtitle="Tap Publish to share study notes with a batch." />
         ) : (
@@ -62,8 +65,8 @@ export default function ManageMaterialsScreen() {
                 <Badge label={m.subject_name} tone="navy" />
                 <Badge label={m.material_type.toUpperCase()} tone="blue" />
               </View>
-              <Text style={styles.mTitle}>{m.title}</Text>
-              <Text style={styles.sub}>{m.batch_name} · {m.resource_url}</Text>
+              <Text style={[styles.mTitle, { color: palette.textPrimary }]}>{m.title}</Text>
+              <Text style={[styles.sub, { color: palette.textSecondary }]}>{m.batch_name} · {m.resource_url}</Text>
             </Card>
           ))
         )}
@@ -72,21 +75,21 @@ export default function ManageMaterialsScreen() {
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdrop}>
           <Card style={{ gap: 10 }}>
-            <Text style={styles.modalTitle}>Publish Study Material</Text>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Publish Study Material</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {(batches ?? []).map((b) => (
-                <TouchableOpacity key={b.id} style={[styles.chip, (batchId || batches?.[0]?.id) === b.id && styles.chipActive]} onPress={() => setBatchId(b.id)}>
-                  <Text style={[styles.chipText, (batchId || batches?.[0]?.id) === b.id && { color: colors.white }]}>{b.name}</Text>
+                <TouchableOpacity key={b.id} style={[styles.chip, { backgroundColor: palette.surfaceAlt }, (batchId || batches?.[0]?.id) === b.id && { backgroundColor: palette.primary }]} onPress={() => setBatchId(b.id)}>
+                  <Text style={[styles.chipText, { color: palette.textPrimary }, (batchId || batches?.[0]?.id) === b.id && { color: colors.white }]}>{b.name}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <TextInput style={styles.input} placeholder="Subject" placeholderTextColor={colors.textMuted} value={subject} onChangeText={setSubject} />
-            <TextInput style={styles.input} placeholder="Material title" placeholderTextColor={colors.textMuted} value={title} onChangeText={setTitle} />
-            <TextInput style={styles.input} placeholder="Resource URL (PDF / Drive / Video)" placeholderTextColor={colors.textMuted} value={url} onChangeText={setUrl} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Subject" placeholderTextColor={palette.textMuted} value={subject} onChangeText={setSubject} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Material title" placeholderTextColor={palette.textMuted} value={title} onChangeText={setTitle} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Resource URL (PDF / Drive / Video)" placeholderTextColor={palette.textMuted} value={url} onChangeText={setUrl} />
             <View style={{ flexDirection: "row", gap: 6 }}>
               {(["pdf", "worksheet", "video", "syllabus"] as const).map((t) => (
-                <TouchableOpacity key={t} style={[styles.chip, type === t && styles.chipActive]} onPress={() => setType(t)}>
-                  <Text style={[styles.chipText, type === t && { color: colors.white }]}>{t.toUpperCase()}</Text>
+                <TouchableOpacity key={t} style={[styles.chip, { backgroundColor: palette.surfaceAlt }, type === t && { backgroundColor: palette.primary }]} onPress={() => setType(t)}>
+                  <Text style={[styles.chipText, { color: palette.textPrimary }, type === t && { color: colors.white }]}>{t.toUpperCase()}</Text>
                 </TouchableOpacity>
               ))}
             </View>

@@ -1,20 +1,46 @@
-import React, { useState } from "react";
-import { Linking, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ExternalLink, FileText, Video } from "lucide-react-native";
+import { ArrowLeft, Bookmark, ExternalLink, FileText, Video } from "lucide-react-native";
 import { formatDateIST } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { readCache, writeCache } from "@/services/storage/sqlite";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
+import { LiquidHeart } from "@/components/ui/Motion";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
-const SUBJECTS = ["all", "Physics", "Mathematics"] as const;
+const SUBJECTS = ["all", "Physics", "Mathematics", "Chemistry", "Biology"] as const;
+const TYPES = [
+  { key: "all", label: "All Types" },
+  { key: "pdf", label: "PDF Notes" },
+  { key: "video", label: "Videos" },
+  { key: "worksheet", label: "Worksheets" },
+  { key: "syllabus", label: "Syllabus" },
+  { key: "bookmarked", label: "Bookmarked" },
+] as const;
 
 export default function StudyMaterialsScreen() {
-  const [subject, setSubject] = useState<(typeof SUBJECTS)[number]>("all");
+  const palette = useThemeColors();
+  const [subject, setSubject] = useState<string>("all");
+  const [matType, setMatType] = useState<string>("all");
+  const [bookmarks, setBookmarks] = useState<string[]>([]);
   const { data: dash } = useQuery({ queryKey: ["dashboard", "student"], queryFn: api.getStudentDashboard });
   const studentId = dash?.student_id;
+
+  useEffect(() => {
+    void readCache<string[]>("bookmarked_materials").then((cached) => {
+      if (cached?.data) setBookmarks(cached.data);
+    });
+  }, []);
+
+  const toggleBookmark = (id: string) => {
+    const next = bookmarks.includes(id) ? bookmarks.filter((b) => b !== id) : [...bookmarks, id];
+    setBookmarks(next);
+    void writeCache("bookmarked_materials", next);
+  };
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["study-materials", studentId, subject],
@@ -33,47 +59,67 @@ export default function StudyMaterialsScreen() {
     },
   });
 
+  const filtered = useMemo(() => {
+    const list = data ?? [];
+    if (matType === "all") return list;
+    if (matType === "bookmarked") return list.filter((m) => bookmarks.includes(m.id));
+    return list.filter((m) => m.material_type === matType);
+  }, [data, matType, bookmarks]);
+
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <ArrowLeft size={20} color={colors.primary} />
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <ArrowLeft size={20} color={palette.secondary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Study Materials</Text>
-          <Text style={styles.sub}>Notes, formula sheets, worksheets & syllabus</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Study Materials</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>Notes, formula sheets, worksheets & syllabus</Text>
         </View>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {SUBJECTS.map((s) => (
-          <TouchableOpacity key={s} style={[styles.chip, subject === s && styles.chipActive]} onPress={() => setSubject(s)}>
-            <Text style={[styles.chipText, subject === s && { color: colors.white }]}>{s === "all" ? "All Subjects" : s}</Text>
+          <TouchableOpacity key={s} style={[styles.chip, { backgroundColor: palette.surface, borderColor: palette.border }, subject === s && { backgroundColor: palette.primary, borderColor: palette.primary }]} onPress={() => setSubject(s)}>
+            <Text style={[styles.chipText, { color: palette.textSecondary }, subject === s && { color: colors.white }]}>{s === "all" ? "All Subjects" : s}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+        {TYPES.map((tp) => (
+          <TouchableOpacity key={tp.key} style={[styles.chip, { backgroundColor: palette.surface, borderColor: palette.border }, matType === tp.key && { backgroundColor: palette.secondary, borderColor: palette.secondary }]} onPress={() => setMatType(tp.key)}>
+            <Text style={[styles.chipText, { color: palette.textSecondary }, matType === tp.key && { color: colors.white }]}>{tp.label}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         {isLoading ? (
           <SkeletonBox height={110} />
         ) : isError ? (
           <ErrorState message={(error as Error).message} onRetry={refetch} />
-        ) : !data || data.length === 0 ? (
+        ) : filtered.length === 0 ? (
           <EmptyState title="No study materials" subtitle="Notes uploaded by your teachers will appear here." />
         ) : (
-          data.map((m) => (
+          filtered.map((m) => {
+            const saved = bookmarks.includes(m.id);
+            return (
             <Card key={m.id} style={{ gap: 8 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                 <Badge label={m.subject_name} tone="navy" />
-                <Badge label={m.material_type.toUpperCase()} tone={m.material_type === "video" ? "amber" : "blue"} />
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Badge label={m.material_type.toUpperCase()} tone={m.material_type === "video" ? "amber" : "blue"} />
+                  <LiquidHeart liked={saved} onToggle={() => { void toggleBookmark(m.id); }} size={19} />
+                </View>
               </View>
-              <Text style={styles.mTitle}>{m.title}</Text>
-              <Text style={styles.mDesc}>{m.description}</Text>
+              <Text style={[styles.mTitle, { color: palette.textPrimary }]}>{m.title}</Text>
+              <Text style={[styles.mDesc, { color: palette.textSecondary }]}>{m.description}</Text>
               <View style={styles.footer}>
-                <Text style={styles.date}>{formatDateIST(m.published_at)}</Text>
+                <Text style={[styles.date, { color: palette.textMuted }]}>{formatDateIST(m.published_at)}</Text>
                 <TouchableOpacity style={styles.openBtn} onPress={() => Linking.openURL(m.resource_url)}>
                   {m.material_type === "video" ? <Video size={14} color={colors.white} /> : <FileText size={14} color={colors.white} />}
                   <Text style={styles.openText}>Open Material</Text>
@@ -81,7 +127,8 @@ export default function StudyMaterialsScreen() {
                 </TouchableOpacity>
               </View>
             </Card>
-          ))
+          );
+          })
         )}
       </ScrollView>
     </SafeAreaView>

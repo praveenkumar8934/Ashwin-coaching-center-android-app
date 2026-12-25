@@ -8,7 +8,7 @@ import * as Notifications from "expo-notifications";
 import { api } from "@/services/api";
 import { navigateFromNotification, useRealtimeNotifications } from "@/services/notifications";
 import { useAutoOtaUpdates } from "@/services/updates";
-import { getRefreshToken, getSavedLocale } from "@/services/storage/secure-store";
+import { getRefreshToken, getSavedLocale, getSavedThemeMode } from "@/services/storage/secure-store";
 import { useAuthStore } from "@/store/authStore";
 
 Notifications.setNotificationHandler({
@@ -25,7 +25,9 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      staleTime: 30_000,
+      staleTime: 90_000,
+      gcTime: 15 * 60_000,
+      refetchOnWindowFocus: false,
     },
   },
 });
@@ -33,6 +35,8 @@ const queryClient = new QueryClient({
 export default function RootLayout() {
   const setHydrated = useAuthStore((s) => s.setHydrated);
   const setLocale = useAuthStore((s) => s.setLocale);
+  const setThemeMode = useAuthStore((s) => s.setThemeMode);
+  const themeMode = useAuthStore((s) => s.themeMode);
   useRealtimeNotifications(queryClient);
   useAutoOtaUpdates();
 
@@ -40,10 +44,16 @@ export default function RootLayout() {
     let mounted = true;
     (async () => {
       try {
-        const savedLocale = await getSavedLocale();
-        if (mounted) setLocale(savedLocale);
+        const [savedLocale, savedTheme, refresh] = await Promise.all([
+          getSavedLocale(),
+          getSavedThemeMode(),
+          getRefreshToken(),
+        ]);
+        if (mounted) {
+          setLocale(savedLocale);
+          setThemeMode(savedTheme);
+        }
 
-        const refresh = await getRefreshToken();
         if (refresh) {
           await api.refreshSession();
         }
@@ -75,7 +85,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
-          <StatusBar style="auto" />
+          <StatusBar style={themeMode === "dark" ? "light" : "dark"} />
           <Stack screenOptions={{ headerShown: false }} />
         </QueryClientProvider>
       </SafeAreaProvider>

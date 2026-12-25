@@ -70,8 +70,20 @@ export interface UserProfile {
   data_scope: DataScope;
   permissions: string[];
   status: "active" | "suspended" | "deactivated";
+  admission_status?: "approved" | "pending_approval" | "needs_profile" | "rejected";
   preferred_language: SupportedLocale;
   avatar_url: string | null;
+  profile_details?: {
+    grade_name?: string | null;
+    admission_number?: string | null;
+    batch_name?: string | null;
+    parent_name?: string | null;
+    parent_phone?: string | null;
+    school_name?: string | null;
+    address?: string | null;
+    designation?: string | null;
+    employee_code?: string | null;
+  } | null;
   linked_children: LinkedChildSummary[];
   last_login_at: string | null;
 }
@@ -164,6 +176,7 @@ export interface AuthSessionItem {
 export interface AdminDashboardData {
   total_students: number;
   active_students: number;
+  inactive_students?: number;
   total_teachers: number;
   today_attendance_pct: number;
   present_today: number;
@@ -305,15 +318,51 @@ export interface TeacherItem {
   email: string | null;
   designation: string;
   assigned_batches_count: number;
+  assigned_batch_ids?: string[];
   status: string;
+}
+
+export interface AdminTimetableSlotItem {
+  id: string;
+  batch_id: string;
+  batch_name: string;
+  subject_name: string;
+  teacher_staff_id: string | null;
+  teacher_name: string;
+  room_name: string;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
 }
 
 export interface EnquiryItem {
   id: string;
+  user_id?: string | null;
   student_name: string;
   phone: string;
+  email?: string | null;
   target_grade: string;
+  preferred_batch_id?: string | null;
+  parent_name?: string | null;
+  parent_phone?: string | null;
+  school_name?: string | null;
   status: string;
+  rejection_reason?: string | null;
+  created_at: string;
+}
+
+export interface TeacherRequestItem {
+  id: string;
+  user_id: string;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  designation: string;
+  subjects: string;
+  qualification: string | null;
+  experience_years: string | null;
+  status: string;
+  rejection_reason: string | null;
   created_at: string;
 }
 
@@ -672,4 +721,15 @@ export interface CollectionReportResponse {
     receipt_number: string | null;
     paid_at: string;
   }>;
+}
+
+export interface AiAssistantMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AiAssistantReply {
+  reply: string;
+  source: string;
+  suggestions: string[];
 }

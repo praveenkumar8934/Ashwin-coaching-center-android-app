@@ -3,14 +3,16 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import AuthContext, get_auth_context, serialize_user
+from app.core.exceptions import AppError
 from app.core.responses import ok
-from app.models import DevicePushToken
-from app.schemas import ProfileUpdatePayload, PushTokenDeletePayload, PushTokenPayload
+from app.core.security import hash_password, normalize_indian_phone, verify_password
+from app.models import DevicePushToken, Enquiry, StaffProfile, Student, User
+from app.schemas import ChangePasswordPayload, ProfileUpdatePayload, PushTokenDeletePayload, PushTokenPayload
 
 router = APIRouter(prefix="/api/v1", tags=["Profile & Push Tokens"])
 
@@ -25,11 +27,109 @@ def update_profile(
     if payload.full_name is not None:
         ctx.user.full_name = payload.full_name.strip()
     if payload.email is not None:
-        ctx.user.email = payload.email.lower().strip()
+        clean_email = str(payload.email).lower().strip()
+        existing_email = db.scalar(
+            select(User).where(func.lower(User.email) == clean_email, User.id != ctx.user.id)
+        )
+        if existing_email:
+            raise AppError(409, "EMAIL_EXISTS", "This email is already used by another account.")
+        ctx.user.email = clean_email
+    if payload.phone is not None and payload.phone.strip():
+        norm_phone = normalize_indian_phone(payload.phone)
+        if not norm_phone:
+            raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit Indian mobile number.")
+        existing_phone = db.scalar(
+            select(User).where(User.phone == norm_phone, User.id != ctx.user.id)
+        )
+        if existing_phone:
+            raise AppError(409, "PHONE_EXISTS", "This mobile number is already used by another account.")
+        ctx.user.phone = norm_phone
     if payload.preferred_language is not None:
         ctx.user.preferred_language = payload.preferred_language
+    if payload.avatar_url is not None:
+        ctx.user.avatar_url = payload.avatar_url.strip() or None
+
+    student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+    if student:
+        if payload.full_name is not None:
+            student.full_name = ctx.user.full_name
+        if payload.grade_name is not None and payload.grade_name.strip():
+            student.grade_name = payload.grade_name.strip()
+
+    enq = db.scalar(
+        select(Enquiry).where(Enquiry.user_id == ctx.user.id).order_by(Enquiry.created_at.desc())
+    )
+    if enq:
+        if payload.full_name is not None:
+            enq.student_name = ctx.user.full_name
+        if payload.email is not None:
+            enq.email = ctx.user.email
+        if payload.phone is not None and payload.phone.strip():
+            enq.phone = ctx.user.phone
+        if payload.grade_name is not None and payload.grade_name.strip():
+            enq.target_grade = payload.grade_name.strip()
+        if payload.parent_name is not None:
+            enq.parent_name = payload.parent_name.strip() or None
+        if payload.parent_phone is not None:
+            if payload.parent_phone.strip():
+                norm_pp = normalize_indian_phone(payload.parent_phone)
+                if not norm_pp:
+                    raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit parent mobile number.")
+                enq.parent_phone = norm_pp
+            else:
+                enq.parent_phone = None
+        if payload.school_name is not None:
+            enq.school_name = payload.school_name.strip() or None
+        if payload.address is not None:
+            enq.address = payload.address.strip() or None
+    elif student and any(
+        v is not None for v in (payload.parent_name, payload.parent_phone, payload.school_name, payload.address)
+    ):
+        norm_pp: str | None = None
+        if payload.parent_phone and payload.parent_phone.strip():
+            norm_pp = normalize_indian_phone(payload.parent_phone)
+            if not norm_pp:
+                raise AppError(422, "INVALID_PHONE", "Enter a valid 10-digit parent mobile number.")
+        db.add(
+            Enquiry(
+                user_id=ctx.user.id,
+                student_name=student.full_name,
+                phone="" if ctx.user.phone.startswith("pending-") else ctx.user.phone,
+                email=ctx.user.email,
+                target_grade=student.grade_name,
+                parent_name=payload.parent_name.strip() if payload.parent_name else None,
+                parent_phone=norm_pp,
+                school_name=payload.school_name.strip() if payload.school_name else None,
+                address=payload.address.strip() if payload.address else None,
+                status="converted",
+            )
+        )
+
+    staff = db.scalar(select(StaffProfile).where(StaffProfile.user_id == ctx.user.id))
+    if staff:
+        if payload.full_name is not None:
+            staff.full_name = ctx.user.full_name
+        if payload.designation is not None and payload.designation.strip():
+            staff.designation = payload.designation.strip()
+
     db.commit()
     return ok(serialize_user(db, ctx.user), request)
+
+
+@router.post("/profile/change-password")
+def change_password(
+    payload: ChangePasswordPayload,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    if not ctx.user.password_hash:
+        raise AppError(400, "NO_PASSWORD_SET", "This account uses Google Sign-In and does not have a password.")
+    if not verify_password(payload.current_password, ctx.user.password_hash):
+        raise AppError(401, "INVALID_PASSWORD", "Current password is incorrect.")
+    ctx.user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return ok({"changed": True}, request)
 
 
 @router.post("/users/me/push-tokens")

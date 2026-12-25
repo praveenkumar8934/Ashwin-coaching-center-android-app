@@ -1,13 +1,17 @@
 import React from "react";
-import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarCheck } from "lucide-react-native";
+import { AlertTriangle, CalendarCheck } from "lucide-react-native";
 import { api } from "@/services/api";
 import { readCache, writeCache } from "@/services/storage/sqlite";
-import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
+import { AttendanceCalendar } from "@/components/AttendanceCalendar";
+import { Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, spacing } from "@/theme/tokens";
 
 export default function StudentAttendanceScreen() {
+  const palette = useThemeColors();
   const { data: dash } = useQuery({
     queryKey: ["dashboard", "student"],
     queryFn: api.getStudentDashboard,
@@ -32,13 +36,13 @@ export default function StudentAttendanceScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
-        <Text style={styles.title}>My Attendance</Text>
-        <Text style={styles.sub}>Daily & batch attendance record</Text>
+        <Text style={[styles.title, { color: palette.textPrimary }]}>My Attendance</Text>
+        <Text style={[styles.sub, { color: palette.textSecondary }]}>Daily & batch attendance record</Text>
 
         {isLoading ? (
           <SkeletonBox height={120} />
@@ -46,6 +50,15 @@ export default function StudentAttendanceScreen() {
           <ErrorState message={(error as Error).message} onRetry={refetch} />
         ) : data ? (
           <>
+            {data.attendance_pct < 75 ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.errorLight, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: "#FCA5A5" }}>
+                <AlertTriangle size={16} color={colors.error} />
+                <Text style={{ fontSize: 13, fontWeight: "700", color: "#991B1B", flex: 1 }}>
+                  Attendance Shortage Alert: {data.attendance_pct}% is below the 75% minimum requirement.
+                </Text>
+              </View>
+            ) : null}
+
             <View style={{ flexDirection: "row" }}>
               <KpiTile
                 label="Overall Attendance"
@@ -56,21 +69,7 @@ export default function StudentAttendanceScreen() {
               />
             </View>
 
-            <Card>
-              {data.records.length === 0 ? (
-                <EmptyState title="No attendance records" subtitle="Your attendance log will appear here." />
-              ) : (
-                data.records.map((rec, idx) => (
-                  <View key={rec.id} style={[styles.row, idx > 0 && styles.rowBorder]}>
-                    <Text style={styles.dateText}>{rec.attendance_date}</Text>
-                    <Badge
-                      label={rec.status.toUpperCase()}
-                      tone={rec.status === "present" ? "green" : rec.status === "absent" ? "red" : "amber"}
-                    />
-                  </View>
-                ))
-              )}
-            </Card>
+            <AttendanceCalendar records={data.records} />
           </>
         ) : null}
       </ScrollView>

@@ -1,13 +1,16 @@
 import React, { useState } from "react";
-import { Alert, Linking, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Linking, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Phone, Plus } from "lucide-react-native";
 import { formatPhoneDisplay } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function StudentLeaveAndContactScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
@@ -32,17 +35,17 @@ export default function StudentLeaveAndContactScreen() {
   const supportPhone = cfg?.support_phone ?? "+919820000000";
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
           <View>
-            <Text style={styles.title}>Leave & Support</Text>
-            <Text style={styles.sub}>Request leave or contact administration</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>Leave & Support</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>Request leave or contact administration</Text>
           </View>
-          <TouchableOpacity style={styles.addBtn} onPress={() => setOpen(true)}>
+          <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.primary }]} onPress={() => setOpen(true)}>
             <Plus size={16} color={colors.white} />
             <Text style={styles.addText}>Request</Text>
           </TouchableOpacity>
@@ -50,16 +53,16 @@ export default function StudentLeaveAndContactScreen() {
 
         <Card style={styles.supportCard}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.supTitle}>Ashwin Coaching Center Office</Text>
-            <Text style={styles.supPhone}>{formatPhoneDisplay(supportPhone)}</Text>
+            <Text style={[styles.supTitle, { color: palette.textPrimary }]}>Ashwin Coaching Center Office</Text>
+            <Text style={[styles.supPhone, { color: palette.textSecondary }]}>{formatPhoneDisplay(supportPhone)}</Text>
           </View>
-          <TouchableOpacity style={styles.callBtn} onPress={() => Linking.openURL(`tel:${supportPhone}`)}>
+          <TouchableOpacity style={[styles.callBtn, { backgroundColor: palette.success }]} onPress={() => Linking.openURL(`tel:${supportPhone}`)}>
             <Phone size={16} color={colors.white} />
             <Text style={styles.callText}>Call</Text>
           </TouchableOpacity>
         </Card>
 
-        <Text style={styles.secTitle}>My Leave Requests</Text>
+        <Text style={[styles.secTitle, { color: palette.textPrimary }]}>My Leave Requests</Text>
         {isLoading ? (
           <SkeletonBox height={90} />
         ) : isError ? (

@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     fcm_service_account_json: str = ""
     expo_access_token: str = ""
     google_client_ids: str = ""
+    neon_auth_url: str = "https://ep-young-moon-bimq02du.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth"
+    gemini_api_key: str = ""
+    openrouter_api_key: str = ""
 
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:8081"
     seed_dev_data: bool = True

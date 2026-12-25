@@ -1,6 +1,9 @@
 import axios, { AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 import type {
   AdminDashboardData,
+  AdminTimetableSlotItem,
+  AiAssistantMessage,
+  AiAssistantReply,
   AnnouncementItem,
   ApiEnvelope,
   ApiErrorDetail,
@@ -30,6 +33,7 @@ import type {
   OfflinePaymentResult,
   OnlineOrderResponse,
   SendNotificationPayload,
+  TeacherRequestItem,
   OtpRequestResponse,
   ParentDashboardData,
   PaymentMode,
@@ -152,6 +156,12 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       const isAuthEndpoint =
         path.includes("/auth/otp/") || path.includes("/auth/login") || path.includes("/auth/refresh");
 
+      if ((status === 502 || status === 503) && original && !original._retry) {
+        original._retry = true;
+        await new Promise((r) => setTimeout(r, 250));
+        return client(original);
+      }
+
       if (status === 401 && original && !original._retry && !isAuthEndpoint) {
         original._retry = true;
         const nextToken = await refreshSingleFlight();
@@ -190,8 +200,10 @@ export function createCoachingApiClient(config: ApiClientConfig) {
     getAppConfig: () => unwrap<AppConfig>(client.get("/api/v1/app/config")),
 
     // Mobile + OTP Authentication
-    requestOtp: (phone: string, purpose: "login" | "password_reset" = "login") =>
-      unwrap<OtpRequestResponse>(client.post("/api/v1/auth/otp/request", { phone, purpose })),
+    requestOtp: (phone: string, purpose: "login" | "password_reset" = "login", allowStudentSignup = false) =>
+      unwrap<OtpRequestResponse>(
+        client.post("/api/v1/auth/otp/request", { phone, purpose, allow_student_signup: allowStudentSignup })
+      ),
 
     verifyOtp: (payload: {
       phone: string;
@@ -204,12 +216,101 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       ),
 
     googleLogin: (payload: {
-      id_token: string;
+      id_token?: string;
+      access_token?: string;
       device_name: string;
       device_id: string;
     }) =>
       unwrap<AuthTokenResponse>(
         client.post("/api/v1/auth/google", { ...payload, client_type: "mobile" })
+      ),
+
+    exchangeNeonGoogleToken: (payload: {
+      token: string;
+      device_name: string;
+      device_id: string;
+      allow_student_signup?: boolean;
+      allow_teacher_signup?: boolean;
+    }) =>
+      unwrap<AuthTokenResponse>(
+        client.post("/api/v1/auth/neon-google/exchange", { ...payload, client_type: "mobile" })
+      ),
+
+    emailLogin: (payload: {
+      email: string;
+      password: string;
+      device_name: string;
+      device_id: string;
+    }) =>
+      unwrap<AuthTokenResponse>(
+        client.post("/api/v1/auth/email/login", { ...payload, client_type: "mobile" })
+      ),
+
+    emailRegister: (payload: {
+      full_name: string;
+      email: string;
+      password: string;
+      phone?: string;
+      account_role?: "student" | "teacher";
+      target_grade?: string;
+      preferred_batch_id?: string | null;
+      parent_name?: string;
+      parent_phone?: string;
+      school_name?: string;
+      device_name: string;
+      device_id: string;
+    }) =>
+      unwrap<AuthTokenResponse>(
+        client.post("/api/v1/auth/email/register", { ...payload, client_type: "mobile" })
+      ),
+
+    getPublicBatches: () =>
+      unwrap<Array<{ id: string; code: string; name: string; grade_name: string }>>(
+        client.get("/api/v1/auth/public-batches")
+      ),
+
+    submitStudentSelfProfile: (payload: {
+      full_name: string;
+      target_grade: string;
+      phone: string;
+      preferred_batch_id?: string | null;
+      parent_name?: string;
+      parent_phone?: string;
+      school_name?: string;
+      address?: string;
+    }) =>
+      unwrap<{ enquiry_id: string; admission_status: string; user: UserProfile }>(
+        client.post("/api/v1/auth/student/self-profile", payload)
+      ),
+
+    rejectEnquiry: (enquiryId: string, reason?: string) =>
+      unwrap<{ enquiry_id: string; status: string }>(
+        client.post(`/api/v1/enquiries/${enquiryId}/reject`, null, { params: reason ? { reason } : undefined })
+      ),
+
+    submitTeacherSelfProfile: (payload: {
+      full_name: string;
+      phone: string;
+      designation: string;
+      subjects: string;
+      qualification?: string;
+      experience_years?: string;
+    }) =>
+      unwrap<{ request_id: string; admission_status: string; user: UserProfile }>(
+        client.post("/api/v1/auth/teacher/self-profile", payload)
+      ),
+
+    listTeacherRequests: () =>
+      unwrap<TeacherRequestItem[]>(client.get("/api/v1/teacher-requests")),
+
+    approveTeacherRequest: (requestId: string) =>
+      unwrap<{ request_id: string; staff_id: string; employee_code: string }>(
+        client.post(`/api/v1/teacher-requests/${requestId}/approve`)
+      ),
+
+    rejectTeacherRequest: (requestId: string, reason?: string) =>
+      unwrap<{ request_id: string; status: string }>(
+        client.post(`/api/v1/teacher-requests/${requestId}/reject`, null, { params: reason ? { reason } : undefined })
       ),
 
     logout: (refreshToken?: string | null, pushToken?: string | null) =>
@@ -222,8 +323,22 @@ export function createCoachingApiClient(config: ApiClientConfig) {
 
     me: () => unwrap<{ user: UserProfile; session_id: string }>(client.get("/api/v1/auth/me")),
 
-    updateProfile: (payload: { full_name?: string; email?: string | null; preferred_language?: SupportedLocale }) =>
-      unwrap<UserProfile>(client.patch("/api/v1/profile", payload)),
+    updateProfile: (payload: {
+      full_name?: string;
+      email?: string | null;
+      phone?: string | null;
+      preferred_language?: SupportedLocale;
+      avatar_url?: string | null;
+      grade_name?: string | null;
+      parent_name?: string | null;
+      parent_phone?: string | null;
+      school_name?: string | null;
+      address?: string | null;
+      designation?: string | null;
+    }) => unwrap<UserProfile>(client.patch("/api/v1/profile", payload)),
+
+    changePassword: (payload: { current_password: string; new_password: string }) =>
+      unwrap<{ changed: boolean }>(client.post("/api/v1/profile/change-password", payload)),
 
     listSessions: () => unwrap<AuthSessionItem[]>(client.get("/api/v1/auth/sessions")),
 
@@ -309,6 +424,17 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       guardian_phone?: string;
     }) => unwrap<StudentListItem>(client.post("/api/v1/students", payload)),
     getStudentDetail: (id: string) => unwrap<StudentDetail>(client.get(`/api/v1/students/${id}`)),
+    updateStudent: (
+      id: string,
+      payload: {
+        full_name?: string;
+        grade_name?: string;
+        batch_id?: string | null;
+        phone?: string;
+        status?: "active" | "inactive" | "suspended" | "graduated";
+      }
+    ) => unwrap<{ id: string; full_name: string; grade_name: string; batch_id: string | null; status: string }>(client.patch(`/api/v1/students/${id}`, payload)),
+    deleteStudent: (id: string) => unwrap<{ deleted: boolean; id: string }>(client.delete(`/api/v1/students/${id}`)),
     updateStudentStatus: (id: string, status: "active" | "inactive" | "suspended" | "graduated") =>
       unwrap<{ id: string; status: string }>(client.patch(`/api/v1/students/${id}/status`, { status })),
     getStudentIdCard: (id: string) => unwrap<StudentIdCard>(client.get(`/api/v1/students/${id}/id-card`)),
@@ -321,10 +447,46 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       batch_type: "school_tuition" | "competitive" | "foundation" | "crash_course";
       primary_teacher_id?: string | null;
     }) => unwrap<BatchItem>(client.post("/api/v1/batches", payload)),
+    updateBatch: (
+      id: string,
+      payload: {
+        name?: string;
+        grade_name?: string;
+        batch_type?: "school_tuition" | "competitive" | "foundation" | "crash_course";
+        primary_teacher_id?: string | null;
+        status?: "active" | "inactive";
+      }
+    ) => unwrap<{ id: string; name: string; grade_name: string; status: string }>(client.patch(`/api/v1/batches/${id}`, payload)),
+    deleteBatch: (id: string) => unwrap<{ deleted: boolean; id: string }>(client.delete(`/api/v1/batches/${id}`)),
 
     listTeachers: () => unwrap<TeacherItem[]>(client.get("/api/v1/teachers")),
     createTeacher: (payload: { full_name: string; phone: string; email?: string; designation: string }) =>
       unwrap<TeacherItem>(client.post("/api/v1/teachers", payload)),
+    updateTeacher: (
+      id: string,
+      payload: {
+        full_name?: string;
+        phone?: string;
+        email?: string | null;
+        designation?: string;
+        status?: "active" | "inactive";
+        batch_ids?: string[];
+      }
+    ) => unwrap<{ id: string; full_name: string; designation: string; status: string }>(client.patch(`/api/v1/teachers/${id}`, payload)),
+    deleteTeacher: (id: string) => unwrap<{ deleted: boolean; id: string }>(client.delete(`/api/v1/teachers/${id}`)),
+
+    listAdminTimetable: (batchId?: string) =>
+      unwrap<AdminTimetableSlotItem[]>(client.get("/api/v1/timetable", { params: batchId ? { batch_id: batchId } : undefined })),
+    createTimetableSlot: (payload: {
+      batch_id: string;
+      subject_name: string;
+      teacher_staff_id?: string | null;
+      room_name: string;
+      day_of_week: number;
+      start_time: string;
+      end_time: string;
+    }) => unwrap<{ id: string; batch_id: string; subject_name: string }>(client.post("/api/v1/timetable", payload)),
+    deleteTimetableSlot: (id: string) => unwrap<{ deleted: boolean; id: string }>(client.delete(`/api/v1/timetable/${id}`)),
 
     listEnquiries: (status?: string) =>
       unwrap<EnquiryItem[]>(client.get("/api/v1/enquiries", { params: status ? { status } : undefined })),
@@ -510,6 +672,92 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       unwrap<{ id: string; is_completed: boolean }>(client.patch(`/api/v1/syllabus/${topicId}/toggle`)),
 
     listAuditLogs: () => unwrap<AuditLogItem[]>(client.get("/api/v1/audit-logs")),
+
+    chatWithAiAssistant: (payload: { message: string; history?: AiAssistantMessage[] }) =>
+      unwrap<AiAssistantReply>(client.post("/api/v1/student/ai-assistant/chat", payload)),
+
+    // Admin 20-Module Control Endpoints
+    promoteStudents: (payload: { student_ids: string[]; next_grade_name: string; next_batch_id?: string | null }) =>
+      unwrap<{ promoted_count: number }>(client.post("/api/v1/admin/students/promote", payload)),
+    importStudentsCsv: (payload: { csv_text: string; default_grade_name?: string; default_batch_id?: string | null }) =>
+      unwrap<{ imported_count: number }>(client.post("/api/v1/admin/students/import-csv", payload)),
+    exportStudentsCsv: () => unwrap<{ csv: string; count: number }>(client.get("/api/v1/admin/students/export-csv")),
+
+    listParents: () =>
+      unwrap<Array<{ id: string; user_id: string; full_name: string; phone: string; email: string | null; login_status: string; children: Array<{ id: string; full_name: string; grade_name: string; relationship: string }> }>>(
+        client.get("/api/v1/admin/parents")
+      ),
+    createParent: (payload: { full_name: string; phone: string; email?: string; student_ids: string[]; relationship?: string }) =>
+      unwrap<{ id: string; full_name: string; phone: string }>(client.post("/api/v1/admin/parents", payload)),
+    updateParent: (guardianId: string, payload: { full_name?: string; email?: string | null; student_ids?: string[]; login_active?: boolean }) =>
+      unwrap<{ id: string; full_name: string }>(client.patch(`/api/v1/admin/parents/${guardianId}`, payload)),
+
+    getTeacherAttendance: (attendanceDate?: string) =>
+      unwrap<{ date: string; items: Array<{ teacher_staff_id: string; full_name: string; designation: string; status: string }> }>(
+        client.get("/api/v1/admin/teacher-attendance", { params: attendanceDate ? { attendance_date: attendanceDate } : undefined })
+      ),
+    markTeacherAttendance: (payload: { attendance_date: string; records: Array<{ teacher_staff_id: string; status: string }> }) =>
+      unwrap<{ saved: number }>(client.post("/api/v1/admin/teacher-attendance", payload)),
+    getAttendanceShortage: (threshold = 75) =>
+      unwrap<Array<{ student_id: string; full_name: string; admission_number: string; grade_name: string; attendance_pct: number; present: number; total: number }>>(
+        client.get("/api/v1/admin/attendance/shortage", { params: { threshold } })
+      ),
+    notifyAbsentParents: () => unwrap<{ notified_count: number }>(client.post("/api/v1/admin/attendance/notify-absent")),
+
+    listFeeStructures: () =>
+      unwrap<Array<{ id: string; title: string; grade_name: string; batch_id: string | null; frequency: string; amount_paise: number; late_fee_paise: number; discount_paise: number }>>(
+        client.get("/api/v1/admin/fee-structures")
+      ),
+    createFeeStructure: (payload: { title: string; grade_name: string; batch_id?: string | null; frequency: "monthly" | "quarterly" | "yearly" | "one_time"; amount_paise: number; late_fee_paise?: number; discount_paise?: number }) =>
+      unwrap<{ id: string; title: string }>(client.post("/api/v1/admin/fee-structures", payload)),
+    deleteFeeStructure: (id: string) => unwrap<{ deleted: boolean }>(client.delete(`/api/v1/admin/fee-structures/${id}`)),
+    assignBatchFee: (payload: { batch_id: string; period_label: string; due_date: string; amount_paise: number; discount_paise?: number }) =>
+      unwrap<{ invoices_created: number }>(client.post("/api/v1/admin/fees/assign-batch", payload)),
+    sendFeeDueReminders: () => unwrap<{ reminders_sent: number }>(client.post("/api/v1/admin/fees/send-reminders")),
+    refundPayment: (payload: { payment_id: string; reason: string }) =>
+      unwrap<{ refunded: boolean; payment_id: string }>(client.post("/api/v1/admin/fees/refund", payload)),
+
+    getReportsSummary: () =>
+      unwrap<{ total_students: number; active_students: number; overall_attendance_pct: number; collected_paise: number; pending_paise: number; total_homework: number; total_submissions: number; total_exams: number; open_enquiries: number }>(
+        client.get("/api/v1/admin/reports/summary")
+      ),
+
+    getCommunicationDirectory: () =>
+      unwrap<Array<{ id: string; name: string; phone: string; role: string; subtitle: string }>>(client.get("/api/v1/admin/directory")),
+    listCommunications: () =>
+      unwrap<Array<{ id: string; recipient_name: string; recipient_phone: string; recipient_role: string; channel: string; message: string; created_at: string }>>(
+        client.get("/api/v1/admin/communications")
+      ),
+    logCommunication: (payload: { recipient_name: string; recipient_phone: string; recipient_role?: string; channel: "whatsapp" | "call" | "sms" | "in_app"; message: string }) =>
+      unwrap<{ id: string }>(client.post("/api/v1/admin/communications", payload)),
+
+    listGallery: () =>
+      unwrap<Array<{ id: string; title: string; category: string; image_url: string; caption: string }>>(client.get("/api/v1/admin/gallery")),
+    createGalleryItem: (payload: { title: string; category: "campus" | "event" | "topper" | "achievement"; image_url: string; caption: string }) =>
+      unwrap<{ id: string }>(client.post("/api/v1/admin/gallery", payload)),
+    deleteGalleryItem: (id: string) => unwrap<{ deleted: boolean }>(client.delete(`/api/v1/admin/gallery/${id}`)),
+
+    listEvents: () =>
+      unwrap<Array<{ id: string; title: string; event_type: string; event_date: string; description: string }>>(client.get("/api/v1/admin/events")),
+    createEvent: (payload: { title: string; event_type: "holiday" | "exam" | "ptm" | "event" | "fee_due"; event_date: string; description: string }) =>
+      unwrap<{ id: string }>(client.post("/api/v1/admin/events", payload)),
+    deleteEvent: (id: string) => unwrap<{ deleted: boolean }>(client.delete(`/api/v1/admin/events/${id}`)),
+
+    listAdminUsers: () =>
+      unwrap<Array<{ id: string; full_name: string; email: string | null; phone: string; role_code: string; role_name: string; status: string }>>(
+        client.get("/api/v1/admin/users")
+      ),
+    updateUserAccessStatus: (userId: string, status: "active" | "suspended" | "deactivated") =>
+      unwrap<{ id: string; status: string }>(client.patch(`/api/v1/admin/users/${userId}/status`, { status })),
+    createStaffOrAdminUser: (payload: { full_name: string; email: string; phone: string; password: string; role_code: "admin" | "teacher" | "accountant" | "receptionist" }) =>
+      unwrap<{ id: string; email: string; role_code: string }>(client.post("/api/v1/admin/users/create-admin", payload)),
+
+    getInstituteSettings: () =>
+      unwrap<{ name: string; short_code: string; support_phone: string; email: string | null; address: string; attendance_mode: "session" | "daily"; timezone: string; currency: string }>(
+        client.get("/api/v1/admin/settings")
+      ),
+    updateInstituteSettings: (payload: { name?: string; support_phone?: string; email?: string | null; address?: string; attendance_mode?: "session" | "daily" }) =>
+      unwrap<{ updated: boolean; name: string }>(client.patch("/api/v1/admin/settings", payload)),
   };
 }
 

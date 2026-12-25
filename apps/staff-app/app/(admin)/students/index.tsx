@@ -1,16 +1,19 @@
 import React, { useState } from "react";
-import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus, Search } from "lucide-react-native";
 import { getInitials } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 const STATUS_FILTERS = ["all", "active", "inactive", "suspended"] as const;
 
 export default function AdminStudentsScreen() {
+  const palette = useThemeColors();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>("all");
 
@@ -24,25 +27,25 @@ export default function AdminStudentsScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.top}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.title}>Students</Text>
-            <Text style={styles.sub}>{data ? `${data.length} student(s) shown` : "Directory & profiles"}</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>Students</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>{data ? `${data.length} student(s) shown` : "Directory & profiles"}</Text>
           </View>
-          <TouchableOpacity style={styles.addBtn} onPress={() => router.push("/(admin)/students/new")}>
+          <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.primary }]} onPress={() => router.push("/(admin)/students/new")}>
             <Plus size={18} color={colors.white} />
             <Text style={styles.addText}>Add</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.searchBox}>
-          <Search size={18} color={colors.textMuted} />
+        <View style={[styles.searchBox, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Search size={18} color={palette.textMuted} />
           <TextInput
-            style={styles.searchInput}
+            style={[styles.searchInput, { color: palette.textPrimary }]}
             placeholder="Search name, admission no., grade…"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             value={search}
             onChangeText={setSearch}
           />
@@ -54,10 +57,14 @@ export default function AdminStudentsScreen() {
             return (
               <TouchableOpacity
                 key={st}
-                style={[styles.filterPill, active && styles.filterPillActive]}
+                style={[
+                  styles.filterPill,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                  active && { backgroundColor: palette.primary, borderColor: palette.primary },
+                ]}
                 onPress={() => setStatusFilter(st)}
               >
-                <Text style={[styles.filterText, active && { color: colors.white }]}>
+                <Text style={[styles.filterText, { color: palette.textSecondary }, active && { color: colors.white }]}>
                   {st.charAt(0).toUpperCase() + st.slice(1)}
                 </Text>
               </TouchableOpacity>

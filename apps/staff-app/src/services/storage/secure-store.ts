@@ -6,6 +6,7 @@ const KEYS = {
   pushToken: "acc_push_token",
   onboardingDone: "acc_onboarding_done",
   locale: "acc_locale",
+  themeMode: "acc_theme_mode",
 } as const;
 
 export async function saveRefreshToken(token: string): Promise<void> {
@@ -55,4 +56,13 @@ export async function saveLocale(locale: "en" | "hi"): Promise<void> {
 export async function getSavedLocale(): Promise<"en" | "hi"> {
   const v = await SecureStore.getItemAsync(KEYS.locale);
   return v === "hi" ? "hi" : "en";
+}
+
+export async function saveThemeMode(mode: "light" | "dark"): Promise<void> {
+  await SecureStore.setItemAsync(KEYS.themeMode, mode);
+}
+
+export async function getSavedThemeMode(): Promise<"light" | "dark"> {
+  const v = await SecureStore.getItemAsync(KEYS.themeMode);
+  return v === "dark" ? "dark" : "light";
 }

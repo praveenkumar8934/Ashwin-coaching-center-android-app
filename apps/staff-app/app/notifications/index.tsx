@@ -3,13 +3,13 @@ import {
   Alert,
   Linking,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -35,6 +35,8 @@ import { navigateFromNotification } from "@/services/notifications";
 import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
+import { HoldToConfirmButton } from "@/components/ui/Motion";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 const FILTERS = [
@@ -116,27 +118,28 @@ export default function NotificationsScreen() {
     ]);
   };
 
+  const palette = useThemeColors();
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
-            <ArrowLeft size={18} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <ArrowLeft size={18} color={palette.secondary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>{t("notifications")}</Text>
-            <Text style={styles.sub}>{data ? `${data.unread_count} unread` : "Real-time updates"}</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>{t("notifications")}</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>{data ? `${data.unread_count} unread` : "Real-time updates"}</Text>
           </View>
           {roleCode !== "teacher" ? (
-            <TouchableOpacity onPress={() => router.push("/(admin)/send-notification" as never)} style={styles.iconBtn}>
-              <Send size={17} color={colors.primary} />
+            <TouchableOpacity onPress={() => router.push("/(admin)/send-notification" as never)} style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <Send size={17} color={palette.secondary} />
             </TouchableOpacity>
           ) : null}
-          <TouchableOpacity onPress={() => router.push("/notifications/preferences" as never)} style={styles.iconBtn}>
-            <Settings size={18} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.push("/notifications/preferences" as never)} style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Settings size={18} color={palette.secondary} />
           </TouchableOpacity>
         </View>
 
@@ -148,10 +151,13 @@ export default function NotificationsScreen() {
             </TouchableOpacity>
           ) : null}
           {data && data.items.length > 0 ? (
-            <TouchableOpacity style={[styles.actionPill, { borderColor: colors.errorLight }]} onPress={confirmClearAll}>
-              <Trash2 size={14} color={colors.error} />
-              <Text style={[styles.actionText, { color: colors.error }]}>Clear all</Text>
-            </TouchableOpacity>
+            <HoldToConfirmButton
+              compact
+              label="Hold to Clear All"
+              holdingLabel="Clearing..."
+              onConfirm={() => clearAllMut.mutate()}
+              icon={<Trash2 size={13} color={colors.error} />}
+            />
           ) : null}
         </View>
 
@@ -209,12 +215,13 @@ export default function NotificationsScreen() {
                         </Text>
                         <View style={styles.footerRight}>
                           {item.severity === "urgent" ? <Badge label="URGENT" tone="red" /> : null}
-                          <TouchableOpacity
-                            onPress={() => deleteMut.mutate(item.id)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          >
-                            <Trash2 size={14} color={colors.textMuted} />
-                          </TouchableOpacity>
+                          <HoldToConfirmButton
+                            compact
+                            label="Hold Delete"
+                            holdingLabel="Deleting..."
+                            onConfirm={() => deleteMut.mutate(item.id)}
+                            icon={<Trash2 size={12} color={colors.error} />}
+                          />
                         </View>
                       </View>
                     </View>

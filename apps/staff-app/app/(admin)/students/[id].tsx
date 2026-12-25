@@ -1,21 +1,31 @@
 import React, { useState } from "react";
-import { Alert, Modal, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarCheck, CreditCard, GraduationCap, IdCard, Phone, Receipt, UserCheck, X } from "lucide-react-native";
+import { ArrowLeft, CalendarCheck, CreditCard, Edit3, GraduationCap, IdCard, Phone, Receipt, Trash2, UserCheck, X } from "lucide-react-native";
 import { formatDateIST, formatINR, formatPhoneDisplay, getInitials } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, ErrorState, KpiTile, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { HoldToConfirmButton } from "@/components/ui/Motion";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function StudentDetailScreen() {
+  const palette = useThemeColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
   const [showIdCard, setShowIdCard] = useState(false);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editGrade, setEditGrade] = useState("");
+  const [editBatchId, setEditBatchId] = useState<string | null>(null);
   const [periodLabel, setPeriodLabel] = useState("Monthly Tuition Fee");
   const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
   const [amountRupees, setAmountRupees] = useState("3500");
+
+  const { data: batches } = useQuery({ queryKey: ["batches"], queryFn: api.listBatches });
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["student", id],
@@ -35,6 +45,34 @@ export default function StudentDetailScreen() {
       void qc.invalidateQueries({ queryKey: ["student", id] });
       void qc.invalidateQueries({ queryKey: ["students"] });
       void qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
+
+  const updateMut = useMutation({
+    mutationFn: () =>
+      api.updateStudent(id, {
+        full_name: editName.trim(),
+        grade_name: editGrade.trim(),
+        batch_id: editBatchId ?? "",
+      }),
+    onSuccess: () => {
+      setShowEditModal(false);
+      void qc.invalidateQueries({ queryKey: ["student", id] });
+      void qc.invalidateQueries({ queryKey: ["students"] });
+      void qc.invalidateQueries({ queryKey: ["batches"] });
+      Alert.alert("Updated", "Student profile & batch assignment saved.");
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: () => api.deleteStudent(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["students"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
+      Alert.alert("Deleted", "Student record removed.");
+      router.back();
     },
     onError: (e) => Alert.alert("Error", (e as Error).message),
   });
@@ -70,16 +108,16 @@ export default function StudentDetailScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ArrowLeft size={20} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <ArrowLeft size={20} color={palette.primary} />
           </TouchableOpacity>
-          <Text style={styles.title}>Student Profile</Text>
-          <TouchableOpacity style={styles.idBtn} onPress={() => setShowIdCard(true)}>
-            <IdCard size={18} color={colors.primary} />
-            <Text style={styles.idBtnText}>ID Card</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Student Profile</Text>
+          <TouchableOpacity style={[styles.idBtn, { backgroundColor: palette.primaryLight }]} onPress={() => setShowIdCard(true)}>
+            <IdCard size={18} color={palette.primary} />
+            <Text style={[styles.idBtnText, { color: palette.primary }]}>ID Card</Text>
           </TouchableOpacity>
         </View>
 
@@ -93,12 +131,12 @@ export default function StudentDetailScreen() {
         ) : data ? (
           <>
             <Card style={styles.heroCard}>
-              <View style={styles.avatar}>
+              <View style={[styles.avatar, { backgroundColor: palette.primary }]}>
                 <Text style={styles.avatarText}>{getInitials(data.full_name)}</Text>
               </View>
-              <Text style={styles.name}>{data.full_name}</Text>
-              <Text style={styles.admNo}>{data.admission_number} · {data.grade_name}</Text>
-              <Text style={styles.batch}>{data.batch_name} · Admitted {formatDateIST(data.admission_date)}</Text>
+              <Text style={[styles.name, { color: palette.textPrimary }]}>{data.full_name}</Text>
+              <Text style={[styles.admNo, { color: palette.secondary }]}>{data.admission_number} · {data.grade_name}</Text>
+              <Text style={[styles.batch, { color: palette.textSecondary }]}>{data.batch_name} · Admitted {formatDateIST(data.admission_date)}</Text>
               <View style={{ marginTop: 10 }}>
                 <Badge label={data.status.toUpperCase()} tone={data.status === "active" ? "green" : "red"} />
               </View>
@@ -111,33 +149,33 @@ export default function StudentDetailScreen() {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.sectionTitle}>Parent / Guardian</Text>
+            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Parent / Guardian</Text>
             <Card>
               {data.guardians.length === 0 ? (
-                <Text style={styles.muted}>No guardian linked yet.</Text>
+                <Text style={[styles.muted, { color: palette.textMuted }]}>No guardian linked yet.</Text>
               ) : (
                 data.guardians.map((g) => (
                   <View key={g.id} style={styles.row}>
-                    <UserCheck size={18} color={colors.secondary} style={{ marginRight: 10 }} />
+                    <UserCheck size={18} color={palette.secondary} style={{ marginRight: 10 }} />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{g.full_name} ({g.relationship})</Text>
-                      <Text style={styles.rowSub}><Phone size={11} color={colors.textMuted} /> {formatPhoneDisplay(g.phone)}</Text>
+                      <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{g.full_name} ({g.relationship})</Text>
+                      <Text style={[styles.rowSub, { color: palette.textSecondary }]}><Phone size={11} color={palette.textMuted} /> {formatPhoneDisplay(g.phone)}</Text>
                     </View>
                   </View>
                 ))
               )}
             </Card>
 
-            <Text style={styles.sectionTitle}>Recent Results</Text>
+            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Recent Results</Text>
             <Card>
               {data.recent_results.length === 0 ? (
-                <Text style={styles.muted}>No exam results recorded yet.</Text>
+                <Text style={[styles.muted, { color: palette.textMuted }]}>No exam results recorded yet.</Text>
               ) : (
                 data.recent_results.map((r, idx) => (
-                  <View key={`${r.exam_title}-${r.subject_name}`} style={[styles.row, idx > 0 && styles.rowBorder]}>
+                  <View key={`${r.exam_title}-${r.subject_name}`} style={[styles.row, idx > 0 && [styles.rowBorder, { borderTopColor: palette.border }]]}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{r.exam_title}</Text>
-                      <Text style={styles.rowSub}>{r.subject_name}</Text>
+                      <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{r.exam_title}</Text>
+                      <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{r.subject_name}</Text>
                     </View>
                     <Badge label={r.is_absent ? "Absent" : `${r.marks_obtained}/${r.max_marks}`} tone={r.is_absent ? "red" : "green"} />
                   </View>
@@ -145,42 +183,120 @@ export default function StudentDetailScreen() {
               )}
             </Card>
 
-            <PrimaryButton
-              title="Generate Fee Invoice"
-              onPress={() => setShowInvoiceModal(true)}
-              style={{ marginTop: 6 }}
-            />
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 6 }}>
+              <PrimaryButton
+                title="Edit & Batch"
+                variant="outline"
+                onPress={() => {
+                  setEditName(data.full_name);
+                  setEditGrade(data.grade_name);
+                  setEditBatchId(data.batch_id ?? null);
+                  setShowEditModal(true);
+                }}
+                style={{ flex: 1 }}
+              />
+              <PrimaryButton
+                title="Fee Invoice"
+                onPress={() => setShowInvoiceModal(true)}
+                style={{ flex: 1 }}
+              />
+            </View>
 
-            <PrimaryButton
-              title={data.status === "active" ? "Deactivate Student" : "Activate Student"}
-              variant={data.status === "active" ? "outline" : "primary"}
-              onPress={confirmToggleStatus}
-              loading={statusMut.isPending}
-              style={{ marginTop: 6 }}
-            />
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 6 }}>
+              <PrimaryButton
+                title={data.status === "active" ? "Deactivate" : "Activate"}
+                variant={data.status === "active" ? "outline" : "primary"}
+                onPress={confirmToggleStatus}
+                loading={statusMut.isPending}
+                style={{ flex: 1 }}
+              />
+              <PrimaryButton
+                title="Fee Ledger"
+                variant="outline"
+                onPress={() => router.push(`/fees/student/${data.id}`)}
+                style={{ flex: 1 }}
+              />
+            </View>
+
+            <View style={{ marginTop: 8, alignItems: "center" }}>
+              <HoldToConfirmButton
+                label="Hold to Delete Student"
+                holdingLabel="Deleting..."
+                onConfirm={() => deleteMut.mutate()}
+                icon={<Trash2 size={14} color={palette.error} />}
+              />
+            </View>
           </>
         ) : null}
       </ScrollView>
 
+      {/* Edit Student & Batch Modal */}
+      <Modal visible={showEditModal} transparent animationType="slide" onRequestClose={() => setShowEditModal(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.invoiceSheet, { backgroundColor: palette.surface }]}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Edit3 size={18} color={palette.primary} />
+                <Text style={[styles.invoiceTitle, { color: palette.textPrimary }]}>Edit Student & Batch</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowEditModal(false)}>
+                <X size={20} color={palette.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>Full Name</Text>
+            <TextInput style={[styles.input, { backgroundColor: palette.background, borderColor: palette.border, color: palette.textPrimary }]} value={editName} onChangeText={setEditName} />
+            <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>Grade / Class</Text>
+            <TextInput style={[styles.input, { backgroundColor: palette.background, borderColor: palette.border, color: palette.textPrimary }]} value={editGrade} onChangeText={setEditGrade} />
+            <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>Assign Batch</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 6 }}>
+              <TouchableOpacity
+                onPress={() => setEditBatchId(null)}
+                style={[styles.batchChip, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }, !editBatchId && { backgroundColor: palette.primary, borderColor: palette.primary }]}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "700", color: !editBatchId ? colors.white : palette.textPrimary }}>Unassigned</Text>
+              </TouchableOpacity>
+              {(batches ?? []).map((b) => {
+                const active = editBatchId === b.id;
+                return (
+                  <TouchableOpacity
+                    key={b.id}
+                    onPress={() => setEditBatchId(b.id)}
+                    style={[styles.batchChip, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }, active && { backgroundColor: palette.primary, borderColor: palette.primary }]}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: active ? colors.white : palette.textPrimary }}>{b.name}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+            <PrimaryButton
+              title="Save Changes"
+              onPress={() => updateMut.mutate()}
+              loading={updateMut.isPending}
+              style={{ marginTop: 14 }}
+            />
+          </View>
+        </View>
+      </Modal>
+
       {/* Generate Fee Invoice Modal */}
       <Modal visible={showInvoiceModal} transparent animationType="slide" onRequestClose={() => setShowInvoiceModal(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={styles.invoiceSheet}>
+          <View style={[styles.invoiceSheet, { backgroundColor: palette.surface }]}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Receipt size={18} color={colors.primary} />
-                <Text style={styles.invoiceTitle}>Generate Fee Invoice</Text>
+                <Receipt size={18} color={palette.primary} />
+                <Text style={[styles.invoiceTitle, { color: palette.textPrimary }]}>Generate Fee Invoice</Text>
               </View>
               <TouchableOpacity onPress={() => setShowInvoiceModal(false)}>
-                <X size={20} color={colors.textMuted} />
+                <X size={20} color={palette.textMuted} />
               </TouchableOpacity>
             </View>
-            <Text style={styles.inputLabel}>Period / Fee Label</Text>
-            <TextInput style={styles.input} value={periodLabel} onChangeText={setPeriodLabel} placeholder="e.g. January 2027 Tuition" />
-            <Text style={styles.inputLabel}>Amount (INR ₹)</Text>
-            <TextInput style={styles.input} value={amountRupees} onChangeText={setAmountRupees} keyboardType="numeric" placeholder="3500" />
-            <Text style={styles.inputLabel}>Due Date (YYYY-MM-DD)</Text>
-            <TextInput style={styles.input} value={dueDate} onChangeText={setDueDate} placeholder="2027-01-10" />
+            <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>Period / Fee Label</Text>
+            <TextInput style={[styles.input, { backgroundColor: palette.background, borderColor: palette.border, color: palette.textPrimary }]} value={periodLabel} onChangeText={setPeriodLabel} placeholder="e.g. January 2027 Tuition" placeholderTextColor={palette.textMuted} />
+            <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>Amount (INR ₹)</Text>
+            <TextInput style={[styles.input, { backgroundColor: palette.background, borderColor: palette.border, color: palette.textPrimary }]} value={amountRupees} onChangeText={setAmountRupees} keyboardType="numeric" placeholder="3500" placeholderTextColor={palette.textMuted} />
+            <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>Due Date (YYYY-MM-DD)</Text>
+            <TextInput style={[styles.input, { backgroundColor: palette.background, borderColor: palette.border, color: palette.textPrimary }]} value={dueDate} onChangeText={setDueDate} placeholder="2027-01-10" placeholderTextColor={palette.textMuted} />
             <PrimaryButton
               title="Issue Invoice"
               onPress={() => {
@@ -201,8 +317,8 @@ export default function StudentDetailScreen() {
       {/* Digital Student ID Card Modal */}
       <Modal visible={showIdCard} transparent animationType="slide" onRequestClose={() => setShowIdCard(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={styles.idCardShell}>
-            <View style={styles.idCardHeader}>
+          <View style={[styles.idCardShell, { backgroundColor: palette.surface }]}>
+            <View style={[styles.idCardHeader, { backgroundColor: palette.primary }]}>
               <GraduationCap size={26} color={colors.white} />
               <View>
                 <Text style={styles.idInst}>{idCard?.institute_name ?? "Ashwin Coaching Center"}</Text>
@@ -210,14 +326,14 @@ export default function StudentDetailScreen() {
               </View>
             </View>
             <View style={styles.idBody}>
-              <View style={styles.idAvatar}>
-                <Text style={styles.idAvatarText}>{getInitials(idCard?.student_name ?? data?.full_name ?? "")}</Text>
+              <View style={[styles.idAvatar, { backgroundColor: palette.primaryLight }]}>
+                <Text style={[styles.idAvatarText, { color: palette.primary }]}>{getInitials(idCard?.student_name ?? data?.full_name ?? "")}</Text>
               </View>
-              <Text style={styles.idName}>{idCard?.student_name ?? data?.full_name}</Text>
-              <Text style={styles.idAdm}>{idCard?.admission_number ?? data?.admission_number}</Text>
-              <Text style={styles.idInfo}>{idCard?.grade_name ?? data?.grade_name} · {idCard?.batch_name ?? data?.batch_name}</Text>
-              <View style={styles.qrBox}>
-                <Text style={styles.qrText}>{idCard?.qr_payload ?? "Loading…"}</Text>
+              <Text style={[styles.idName, { color: palette.textPrimary }]}>{idCard?.student_name ?? data?.full_name}</Text>
+              <Text style={[styles.idAdm, { color: palette.secondary }]}>{idCard?.admission_number ?? data?.admission_number}</Text>
+              <Text style={[styles.idInfo, { color: palette.textSecondary }]}>{idCard?.grade_name ?? data?.grade_name} · {idCard?.batch_name ?? data?.batch_name}</Text>
+              <View style={[styles.qrBox, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
+                <Text style={[styles.qrText, { color: palette.textSecondary }]}>{idCard?.qr_payload ?? "Loading…"}</Text>
               </View>
             </View>
             <PrimaryButton title="Close ID Card" onPress={() => setShowIdCard(false)} style={{ margin: 16 }} />
@@ -264,6 +380,7 @@ const styles = StyleSheet.create({
   qrText: { fontSize: 11, fontWeight: "700", color: colors.textSecondary },
   invoiceSheet: { backgroundColor: colors.surface, borderRadius: radii.xl, padding: spacing.lg },
   invoiceTitle: { fontSize: 17, fontWeight: "800", color: colors.primary },
+  batchChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: radii.full, borderWidth: 1 },
   inputLabel: { fontSize: 12, fontWeight: "700", color: colors.textSecondary, marginTop: 10, marginBottom: 4 },
   input: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: colors.textPrimary },
 });

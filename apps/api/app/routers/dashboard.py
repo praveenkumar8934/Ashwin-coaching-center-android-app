@@ -167,51 +167,55 @@ def admin_dashboard(
     today = date.today()
     month_start = datetime(today.year, today.month, 1, tzinfo=UTC)
 
-    total_students = db.scalar(select(func.count(Student.id))) or 0
-    active_students = db.scalar(select(func.count(Student.id)).where(Student.status == "active")) or 0
-    total_teachers = db.scalar(select(func.count(StaffProfile.id)).where(StaffProfile.is_teacher.is_(True))) or 0
+    counts_row = db.execute(
+        select(
+            select(func.count(Student.id)).scalar_subquery().label("total_students"),
+            select(func.count(Student.id)).where(Student.status == "active").scalar_subquery().label("active_students"),
+            select(func.count(StaffProfile.id)).where(StaffProfile.is_teacher.is_(True)).scalar_subquery().label("total_teachers"),
+            select(func.count(StudentAttendance.id))
+            .where(StudentAttendance.attendance_date == today, StudentAttendance.status.in_(["present", "late"]))
+            .scalar_subquery()
+            .label("present_today"),
+            select(func.count(StudentAttendance.id))
+            .where(StudentAttendance.attendance_date == today, StudentAttendance.status == "absent")
+            .scalar_subquery()
+            .label("absent_today"),
+            select(func.coalesce(func.sum(Payment.amount_paise), 0))
+            .where(Payment.status == "captured", Payment.paid_at >= month_start)
+            .scalar_subquery()
+            .label("monthly_collection"),
+            select(func.coalesce(func.sum(FeeInvoice.balance_paise), 0))
+            .where(FeeInvoice.status.in_(["issued", "partially_paid", "overdue"]))
+            .scalar_subquery()
+            .label("pending_fees"),
+            select(func.count(Exam.id))
+            .where(Exam.exam_date >= today, Exam.status == "scheduled")
+            .scalar_subquery()
+            .label("upcoming_exams"),
+            select(func.count(Enquiry.id))
+            .where(Enquiry.status.notin_(["converted", "lost"]))
+            .scalar_subquery()
+            .label("open_enquiries"),
+            select(func.count(LeaveRequest.id))
+            .where(LeaveRequest.status == "pending")
+            .scalar_subquery()
+            .label("pending_leaves"),
+        )
+    ).one()
 
-    present_today = (
-        db.scalar(
-            select(func.count(StudentAttendance.id)).where(
-                StudentAttendance.attendance_date == today,
-                StudentAttendance.status.in_(["present", "late"]),
-            )
-        )
-        or 0
-    )
-    absent_today = (
-        db.scalar(
-            select(func.count(StudentAttendance.id)).where(
-                StudentAttendance.attendance_date == today,
-                StudentAttendance.status == "absent",
-            )
-        )
-        or 0
-    )
+    total_students = counts_row.total_students or 0
+    active_students = counts_row.active_students or 0
+    inactive_students = max(0, int(total_students) - int(active_students))
+    total_teachers = counts_row.total_teachers or 0
+    present_today = counts_row.present_today or 0
+    absent_today = counts_row.absent_today or 0
     marked_today = present_today + absent_today
     att_pct = round((present_today / marked_today) * 100, 1) if marked_today > 0 else 0.0
-
-    monthly_collection = (
-        db.scalar(
-            select(func.coalesce(func.sum(Payment.amount_paise), 0)).where(
-                Payment.status == "captured",
-                Payment.paid_at >= month_start,
-            )
-        )
-        or 0
-    )
-    pending_fees = (
-        db.scalar(
-            select(func.coalesce(func.sum(FeeInvoice.balance_paise), 0)).where(
-                FeeInvoice.status.in_(["issued", "partially_paid", "overdue"])
-            )
-        )
-        or 0
-    )
-    upcoming_exams = db.scalar(select(func.count(Exam.id)).where(Exam.exam_date >= today, Exam.status == "scheduled")) or 0
-    open_enquiries = db.scalar(select(func.count(Enquiry.id)).where(Enquiry.status.notin_(["converted", "lost"]))) or 0
-    pending_leaves = db.scalar(select(func.count(LeaveRequest.id)).where(LeaveRequest.status == "pending")) or 0
+    monthly_collection = counts_row.monthly_collection or 0
+    pending_fees = counts_row.pending_fees or 0
+    upcoming_exams = counts_row.upcoming_exams or 0
+    open_enquiries = counts_row.open_enquiries or 0
+    pending_leaves = counts_row.pending_leaves or 0
 
     recent_rows = db.execute(
         select(Student, Batch)
@@ -224,6 +228,7 @@ def admin_dashboard(
         {
             "total_students": int(total_students),
             "active_students": int(active_students),
+            "inactive_students": int(inactive_students),
             "total_teachers": int(total_teachers),
             "today_attendance_pct": att_pct,
             "present_today": int(present_today),

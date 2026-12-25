@@ -1,12 +1,14 @@
 import React from "react";
-import { Alert, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, BellRing } from "lucide-react-native";
 import type { NotificationPreferences } from "@coachingos/shared-types";
 import { api } from "@/services/api";
 import { Card, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 const PREF_ROWS: Array<{ key: keyof NotificationPreferences; label: string; sub: string }> = [
   { key: "push_enabled", label: "Push Notifications", sub: "Receive mobile push alerts even when app is closed" },
@@ -20,6 +22,7 @@ const PREF_ROWS: Array<{ key: keyof NotificationPreferences; label: string; sub:
 ];
 
 export default function NotificationPreferencesScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["notification-preferences"],
@@ -40,17 +43,17 @@ export default function NotificationPreferencesScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ArrowLeft size={18} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <ArrowLeft size={18} color={palette.primary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Notification Preferences</Text>
-            <Text style={styles.sub}>Emergency alerts always bypass mute</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>Notification Preferences</Text>
+            <Text style={[styles.sub, { color: palette.textMuted }]}>Emergency alerts always bypass mute</Text>
           </View>
-          <BellRing size={20} color={colors.primary} />
+          <BellRing size={20} color={palette.primary} />
         </View>
 
         {isLoading ? (
@@ -60,15 +63,15 @@ export default function NotificationPreferencesScreen() {
         ) : data ? (
           <Card style={{ paddingVertical: 4 }}>
             {PREF_ROWS.map((row, idx) => (
-              <View key={row.key} style={[styles.row, idx > 0 && styles.border]}>
+              <View key={row.key} style={[styles.row, idx > 0 && [styles.border, { borderTopColor: palette.border }]]}>
                 <View style={{ flex: 1, paddingRight: 12 }}>
-                  <Text style={styles.rowTitle}>{row.label}</Text>
-                  <Text style={styles.rowSub}>{row.sub}</Text>
+                  <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{row.label}</Text>
+                  <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{row.sub}</Text>
                 </View>
                 <Switch
                   value={data[row.key]}
                   onValueChange={() => toggle(row.key)}
-                  trackColor={{ false: colors.border, true: colors.secondary }}
+                  trackColor={{ false: palette.border, true: palette.secondary }}
                   thumbColor={colors.white}
                 />
               </View>

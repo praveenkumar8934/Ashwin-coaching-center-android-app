@@ -1,14 +1,17 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Award, CheckCircle2, Plus } from "lucide-react-native";
 import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
-import { colors, radii, spacing } from "@/theme/tokens";
+import { colors, radii, spacing} from "@/theme/tokens";
+import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function ManageExamsScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.role_code === "admin" || user?.role_code === "owner";
@@ -50,14 +53,14 @@ export default function ManageExamsScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><ArrowLeft size={20} color={colors.primary} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}><ArrowLeft size={20} color={palette.primary} /></TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Exams & Results</Text>
-          <Text style={styles.sub}>Create tests, enter marks & publish</Text>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Exams & Results</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>Create tests, enter marks & publish</Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => { if (batches?.[0] && !batchId) setBatchId(batches[0].id); setOpen(true); }}>
+        <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.primary }]} onPress={() => { if (batches?.[0] && !batchId) setBatchId(batches[0].id); setOpen(true); }}>
           <Plus size={16} color={colors.white} />
           <Text style={styles.addText}>New</Text>
         </TouchableOpacity>
@@ -65,7 +68,7 @@ export default function ManageExamsScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         {isLoading ? <SkeletonBox height={110} /> : isError ? <ErrorState message={(error as Error).message} onRetry={refetch} /> : !data || data.length === 0 ? (
           <EmptyState title="No exams yet" subtitle="Create an exam to enter student marks." />
@@ -76,18 +79,18 @@ export default function ManageExamsScreen() {
                 <Badge label={ex.subject_name} tone="navy" />
                 <Badge label={ex.status.toUpperCase()} tone={ex.status === "published" ? "green" : "amber"} />
               </View>
-              <Text style={styles.exTitle}>{ex.title}</Text>
-              <Text style={styles.exSub}>{ex.batch_name} · {ex.exam_date} · Max {ex.max_marks} marks</Text>
+              <Text style={[styles.exTitle, { color: palette.textPrimary }]}>{ex.title}</Text>
+              <Text style={[styles.exSub, { color: palette.textSecondary }]}>{ex.batch_name} · {ex.exam_date} · Max {ex.max_marks} marks</Text>
 
               <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
-                <TouchableOpacity style={styles.marksBtn} onPress={() => router.push(`/staff-tools/exam-marks/${ex.id}`)}>
+                <TouchableOpacity style={[styles.marksBtn, { backgroundColor: palette.primary }]} onPress={() => router.push(`/staff-tools/exam-marks/${ex.id}`)}>
                   <Award size={15} color={colors.white} />
                   <Text style={styles.btnText}>Enter Marks</Text>
                 </TouchableOpacity>
 
                 {isAdmin && ex.status !== "published" ? (
                   <TouchableOpacity
-                    style={styles.pubBtn}
+                    style={[styles.pubBtn, { backgroundColor: palette.success }]}
                     onPress={() => Alert.alert("Publish Results", `Make ${ex.title} visible to students & parents?`, [{ text: "Cancel", style: "cancel" }, { text: "Publish", onPress: () => publishMut.mutate(ex.id) }])}
                   >
                     <CheckCircle2 size={15} color={colors.white} />
@@ -103,18 +106,18 @@ export default function ManageExamsScreen() {
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdrop}>
           <Card style={{ gap: 10 }}>
-            <Text style={styles.modalTitle}>Create Exam</Text>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Create Exam</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {(batches ?? []).map((b) => (
-                <TouchableOpacity key={b.id} style={[styles.chip, (batchId || batches?.[0]?.id) === b.id && styles.chipActive]} onPress={() => setBatchId(b.id)}>
-                  <Text style={[styles.chipText, (batchId || batches?.[0]?.id) === b.id && { color: colors.white }]}>{b.name}</Text>
+                <TouchableOpacity key={b.id} style={[styles.chip, { backgroundColor: palette.surfaceAlt }, (batchId || batches?.[0]?.id) === b.id && { backgroundColor: palette.primary }]} onPress={() => setBatchId(b.id)}>
+                  <Text style={[styles.chipText, { color: palette.textPrimary }, (batchId || batches?.[0]?.id) === b.id && { color: colors.white }]}>{b.name}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <TextInput style={styles.input} placeholder="Exam title (e.g., Unit Test 4)" placeholderTextColor={colors.textMuted} value={title} onChangeText={setTitle} />
-            <TextInput style={styles.input} placeholder="Subject" placeholderTextColor={colors.textMuted} value={subject} onChangeText={setSubject} />
-            <TextInput style={styles.input} placeholder="Exam date (YYYY-MM-DD)" placeholderTextColor={colors.textMuted} value={examDate} onChangeText={setExamDate} />
-            <TextInput style={styles.input} placeholder="Max marks" placeholderTextColor={colors.textMuted} keyboardType="numeric" value={maxMarks} onChangeText={setMaxMarks} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Exam title (e.g., Unit Test 4)" placeholderTextColor={palette.textMuted} value={title} onChangeText={setTitle} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Subject" placeholderTextColor={palette.textMuted} value={subject} onChangeText={setSubject} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Exam date (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} value={examDate} onChangeText={setExamDate} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Max marks" placeholderTextColor={palette.textMuted} keyboardType="numeric" value={maxMarks} onChangeText={setMaxMarks} />
             <View style={{ flexDirection: "row", gap: 10 }}>
               <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
               <PrimaryButton title="Create" loading={createMut.isPending} onPress={() => createMut.mutate()} style={{ flex: 1 }} />

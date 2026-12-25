@@ -310,9 +310,10 @@ async def _deliver_realtime_and_push(
                         {
                             "to": tok.expo_push_token,
                             "sound": "default",
+                            "channelId": "default",
                             "title": item["serialized"]["title"],
                             "body": item["serialized"]["body"],
-                            "priority": "high" if item["serialized"]["severity"] == "urgent" else "default",
+                            "priority": "high",
                             "data": {
                                 "notification_id": item["id"],
                                 "category": item["serialized"]["category"],

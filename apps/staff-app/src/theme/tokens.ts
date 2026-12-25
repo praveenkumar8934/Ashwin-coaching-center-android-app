@@ -1,15 +1,15 @@
 export const colors = {
   primary: "#173B68", // Deep Navy
   primaryDark: "#102A4B",
-  primaryLight: "#E8EFF7",
+  primaryLight: "#EEF2F7",
   secondary: "#2563EB", // Royal Blue
   secondaryLight: "#EFF6FF",
   accent: "#F59E0B", // Amber Orange
   accentLight: "#FEF3C7",
-  background: "#F7F9FC",
+  background: "#F8FAFC",
   surface: "#FFFFFF",
   surfaceAlt: "#F1F5F9",
-  border: "#E2E8F0",
+  border: "#E5E7EB",
   textPrimary: "#0F172A",
   textSecondary: "#475569",
   textMuted: "#64748B",
@@ -17,6 +17,28 @@ export const colors = {
   successLight: "#DCFCE7",
   error: "#DC2626",
   errorLight: "#FEE2E2",
+  white: "#FFFFFF",
+} as const;
+
+export const darkColors = {
+  primary: "#2563EB",
+  primaryDark: "#1E3A8A",
+  primaryLight: "#172554",
+  secondary: "#60A5FA",
+  secondaryLight: "#172554",
+  accent: "#FBBF24",
+  accentLight: "#451A03",
+  background: "#090D16",
+  surface: "#111827",
+  surfaceAlt: "#1F2937",
+  border: "#1F2937",
+  textPrimary: "#F9FAFB",
+  textSecondary: "#D1D5DB",
+  textMuted: "#9CA3AF",
+  success: "#4ADE80",
+  successLight: "#052E16",
+  error: "#F87171",
+  errorLight: "#450A0A",
   white: "#FFFFFF",
 } as const;
 

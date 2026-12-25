@@ -9,6 +9,7 @@ interface AuthState {
   sessionExpiredBanner: boolean;
   activeChildId: string | null;
   locale: SupportedLocale;
+  themeMode: "light" | "dark";
 
   setSession: (params: { user: UserProfile; accessToken: string; sessionId: string }) => void;
   updateUser: (user: UserProfile) => void;
@@ -16,6 +17,7 @@ interface AuthState {
   setHydrated: (value: boolean) => void;
   setActiveChildId: (childId: string | null) => void;
   setLocale: (locale: SupportedLocale) => void;
+  setThemeMode: (mode: "light" | "dark") => void;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -26,6 +28,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   sessionExpiredBanner: false,
   activeChildId: null,
   locale: "en",
+  themeMode: "light",
 
   setSession: ({ user, accessToken, sessionId }) =>
     set({
@@ -50,4 +53,5 @@ export const useAuthStore = create<AuthState>((set) => ({
   setHydrated: (isHydrated) => set({ isHydrated }),
   setActiveChildId: (activeChildId) => set({ activeChildId }),
   setLocale: (locale) => set({ locale }),
+  setThemeMode: (themeMode) => set({ themeMode }),
 }));

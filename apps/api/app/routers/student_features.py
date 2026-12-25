@@ -402,3 +402,37 @@ def create_doubt(
         },
         request,
     )
+
+
+class AiAssistantMessageItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=3000)
+
+
+class AiAssistantChatPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(min_length=1, max_length=2000)
+    history: list[AiAssistantMessageItem] = Field(default_factory=list, max_length=12)
+
+
+@router.post("/student/ai-assistant/chat")
+def student_ai_assistant_chat(
+    payload: AiAssistantChatPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("student")),
+    db: Session = Depends(get_db),
+):
+    from app.services.ai_assistant import generate_ai_reply
+
+    student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+    if not student:
+        raise AppError(404, "STUDENT_PROFILE_MISSING", "No student profile linked to this account.")
+
+    result = generate_ai_reply(
+        db,
+        student,
+        payload.message,
+        history=[{"role": h.role, "content": h.content} for h in payload.history],
+    )
+    return ok(result, request)

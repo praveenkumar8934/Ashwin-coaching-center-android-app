@@ -56,8 +56,9 @@ engine = create_engine(
     _db_url,
     connect_args=_connect_args,
     pool_pre_ping=True,
-    pool_size=5 if not _db_url.startswith("sqlite") else 1,
-    max_overflow=10 if not _db_url.startswith("sqlite") else 0,
+    pool_recycle=180,
+    pool_size=10 if not _db_url.startswith("sqlite") else 1,
+    max_overflow=15 if not _db_url.startswith("sqlite") else 0,
     use_insertmanyvalues=True,
     future=True,
 )

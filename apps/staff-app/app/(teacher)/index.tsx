@@ -1,5 +1,6 @@
 import React from "react";
-import { RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Award, BookOpen, CheckSquare, ChevronRight, Clock, FileCheck, FileText, HelpCircle, Layers } from "lucide-react-native";
@@ -7,12 +8,14 @@ import { formatTimeShort } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { listPendingAttendanceDrafts } from "@/services/storage/sqlite";
 import { useT } from "@/hooks/useT";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
 import { NotificationBell } from "@/components/NotificationBell";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function TeacherDashboardScreen() {
   const t = useT();
+  const palette = useThemeColors();
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["dashboard", "teacher"],
     queryFn: api.getTeacherDashboard,
@@ -24,15 +27,15 @@ export default function TeacherDashboardScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
           <View>
-            <Text style={styles.greeting}>{data ? data.teacher_name : t("welcome")}</Text>
-            <Text style={styles.sub}>{data ? `${data.employee_code} · Assigned Batches Only` : "Faculty Portal"}</Text>
+            <Text style={[styles.greeting, { color: palette.textPrimary }]}>{data ? data.teacher_name : t("welcome")}</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>{data ? `${data.employee_code} · Assigned Batches Only` : "Faculty Portal"}</Text>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             {drafts && drafts.length > 0 ? (
