@@ -33,6 +33,9 @@ from app.models import (
 logger = logging.getLogger(__name__)
 
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
+ONESIGNAL_API_URL = "https://api.onesignal.com/notifications"
+RESEND_API_URL = "https://api.resend.com/emails"
+EMAIL_CATEGORIES = {"announcement", "fee_reminder", "payment_confirmation", "result", "emergency", "urgent"}
 
 
 class ConnectionManager:
@@ -277,14 +280,13 @@ async def _deliver_realtime_and_push(
 
     db = SessionLocal()
     try:
+        settings = get_settings()
         tokens = db.scalars(
             select(DevicePushToken).where(
                 DevicePushToken.user_id.in_(user_ids),
                 DevicePushToken.is_active.is_(True),
             )
         ).all()
-        if not tokens:
-            return
 
         tokens_by_user: dict[str, list[DevicePushToken]] = defaultdict(list)
         for tok in tokens:
@@ -328,70 +330,177 @@ async def _deliver_realtime_and_push(
                     )
                 )
 
-        if not messages:
-            db.commit()
-            return
+        if messages:
+            headers = {"Content-Type": "application/json", "Accept": "application/json"}
+            if settings.expo_access_token:
+                headers["Authorization"] = f"Bearer {settings.expo_access_token}"
 
-        settings = get_settings()
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        if settings.expo_access_token:
-            headers["Authorization"] = f"Bearer {settings.expo_access_token}"
+            # Send in chunks of 100 with 1 retry on transient error
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                for i in range(0, len(messages), 100):
+                    chunk = messages[i : i + 100]
+                    payload_batch = [m[0] for m in chunk]
+                    resp_data: list[dict[str, Any]] | None = None
+                    last_err: str | None = None
 
-        # Send in chunks of 100 with 1 retry on transient error
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            for i in range(0, len(messages), 100):
-                chunk = messages[i : i + 100]
-                payload_batch = [m[0] for m in chunk]
-                resp_data: list[dict[str, Any]] | None = None
-                last_err: str | None = None
+                    for attempt in range(2):
+                        try:
+                            resp = await client.post(EXPO_PUSH_URL, json=payload_batch, headers=headers)
+                            if resp.status_code < 500:
+                                body = resp.json()
+                                resp_data = body.get("data") if isinstance(body, dict) else None
+                                break
+                            last_err = f"HTTP {resp.status_code}"
+                        except Exception as exc:
+                            last_err = str(exc)
+                        if attempt == 0:
+                            await asyncio.sleep(0.5)
 
-                for attempt in range(2):
-                    try:
-                        resp = await client.post(EXPO_PUSH_URL, json=payload_batch, headers=headers)
-                        if resp.status_code < 500:
-                            body = resp.json()
-                            resp_data = body.get("data") if isinstance(body, dict) else None
-                            break
-                        last_err = f"HTTP {resp.status_code}"
-                    except Exception as exc:
-                        last_err = str(exc)
-                    if attempt == 0:
-                        await asyncio.sleep(0.5)
-
-                for idx, (_msg, tok, notif_id) in enumerate(chunk):
-                    ticket = resp_data[idx] if resp_data and idx < len(resp_data) else None
-                    if ticket and ticket.get("status") == "ok":
-                        db.add(
-                            NotificationDeliveryLog(
-                                notification_id=notif_id,
-                                user_id=tok.user_id,
-                                channel="expo_push",
-                                status="sent",
-                                provider_message_id=ticket.get("id"),
+                    for idx, (_msg, tok, notif_id) in enumerate(chunk):
+                        ticket = resp_data[idx] if resp_data and idx < len(resp_data) else None
+                        if ticket and ticket.get("status") == "ok":
+                            db.add(
+                                NotificationDeliveryLog(
+                                    notification_id=notif_id,
+                                    user_id=tok.user_id,
+                                    channel="expo_push",
+                                    status="sent",
+                                    provider_message_id=ticket.get("id"),
+                                )
                             )
-                        )
-                    else:
-                        err_code = (ticket or {}).get("details", {}).get("error") if isinstance(ticket, dict) else None
-                        err_msg = (ticket or {}).get("message") if isinstance(ticket, dict) else last_err
-                        if err_code in ("DeviceNotRegistered", "UNREGISTERED"):
-                            tok.is_active = False
-                            log_status = "token_deactivated"
                         else:
-                            log_status = "failed"
-                        db.add(
-                            NotificationDeliveryLog(
-                                notification_id=notif_id,
-                                user_id=tok.user_id,
-                                channel="expo_push",
-                                status=log_status,
-                                error_message=err_msg or err_code or "Unknown push error",
+                            err_code = (ticket or {}).get("details", {}).get("error") if isinstance(ticket, dict) else None
+                            err_msg = (ticket or {}).get("message") if isinstance(ticket, dict) else last_err
+                            if err_code in ("DeviceNotRegistered", "UNREGISTERED"):
+                                tok.is_active = False
+                                log_status = "token_deactivated"
+                            else:
+                                log_status = "failed"
+                            db.add(
+                                NotificationDeliveryLog(
+                                    notification_id=notif_id,
+                                    user_id=tok.user_id,
+                                    channel="expo_push",
+                                    status=log_status,
+                                    error_message=err_msg or err_code or "Unknown push error",
+                                )
                             )
-                        )
+        await _deliver_free_for_dev_channels(db, notifications_payload, settings)
         db.commit()
     except Exception as exc:
         logger.warning("Push delivery background task error: %s", exc)
     finally:
         db.close()
+
+
+async def _deliver_free_for_dev_channels(
+    db: Session,
+    notifications_payload: list[dict[str, Any]],
+    settings: Any,
+) -> None:
+    """Deliver notifications via free-for-dev providers: OneSignal (unlimited push) and Resend (3k emails/mo)."""
+    use_onesignal = bool(settings.onesignal_app_id and settings.onesignal_rest_api_key)
+    use_resend = bool(settings.resend_api_key)
+    if not use_onesignal and not use_resend:
+        return
+
+    user_ids = list({item["user_id"] for item in notifications_payload})
+    users_by_id = {
+        u.id: u
+        for u in db.scalars(select(User).where(User.id.in_(user_ids), User.status == "active")).all()
+    }
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        for item in notifications_payload:
+            ser = item["serialized"]
+            uid = item["user_id"]
+
+            if use_onesignal and item["push_allowed"]:
+                try:
+                    resp = await client.post(
+                        ONESIGNAL_API_URL,
+                        headers={
+                            "Authorization": f"Key {settings.onesignal_rest_api_key}",
+                            "Content-Type": "application/json",
+                        },
+                        json={
+                            "app_id": settings.onesignal_app_id,
+                            "include_aliases": {"external_id": [uid]},
+                            "target_channel": "push",
+                            "headings": {"en": ser["title"]},
+                            "contents": {"en": ser["body"]},
+                            "data": {
+                                "notification_id": item["id"],
+                                "category": ser["category"],
+                                "entity_type": ser["entity_type"],
+                                "entity_id": ser["entity_id"],
+                            },
+                        },
+                    )
+                    ok_status = "sent" if resp.status_code < 300 else "failed"
+                    db.add(
+                        NotificationDeliveryLog(
+                            notification_id=item["id"],
+                            user_id=uid,
+                            channel="onesignal",
+                            status=ok_status,
+                            provider_message_id=resp.json().get("id") if resp.status_code < 300 else None,
+                            error_message=None if ok_status == "sent" else f"HTTP {resp.status_code}",
+                        )
+                    )
+                except Exception as exc:
+                    db.add(
+                        NotificationDeliveryLog(
+                            notification_id=item["id"],
+                            user_id=uid,
+                            channel="onesignal",
+                            status="failed",
+                            error_message=str(exc),
+                        )
+                    )
+
+            user_obj = users_by_id.get(uid)
+            if (
+                use_resend
+                and user_obj
+                and user_obj.email
+                and (ser["category"] in EMAIL_CATEGORIES or ser["severity"] == "urgent")
+            ):
+                try:
+                    resp = await client.post(
+                        RESEND_API_URL,
+                        headers={
+                            "Authorization": f"Bearer {settings.resend_api_key}",
+                            "Content-Type": "application/json",
+                        },
+                        json={
+                            "from": settings.resend_from_email,
+                            "to": [user_obj.email],
+                            "subject": ser["title"],
+                            "text": f"{ser['title']}\n\n{ser['body']}\n\n— Ashwin Coaching Center",
+                        },
+                    )
+                    ok_status = "sent" if resp.status_code < 300 else "failed"
+                    db.add(
+                        NotificationDeliveryLog(
+                            notification_id=item["id"],
+                            user_id=uid,
+                            channel="resend_email",
+                            status=ok_status,
+                            provider_message_id=resp.json().get("id") if resp.status_code < 300 else None,
+                            error_message=None if ok_status == "sent" else f"HTTP {resp.status_code}",
+                        )
+                    )
+                except Exception as exc:
+                    db.add(
+                        NotificationDeliveryLog(
+                            notification_id=item["id"],
+                            user_id=uid,
+                            channel="resend_email",
+                            status="failed",
+                            error_message=str(exc),
+                        )
+                    )
 
 
 def dispatch_notifications(
