@@ -10,6 +10,28 @@ import { getOrCreateDeviceId } from "@/services/storage/secure-store";
 import { useAuthStore } from "@/store/authStore";
 
 const isExpoGoAndroid = Platform.OS === "android" && isRunningInExpoGo();
+let oneSignalInitialized = false;
+
+function syncOneSignalUser(userId: string): void {
+  if (isRunningInExpoGo()) return;
+  const appId =
+    process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID ??
+    (Constants.expoConfig?.extra?.oneSignalAppId as string | undefined) ??
+    "";
+  if (!appId) return;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { OneSignal } = require("react-native-onesignal") as typeof import("react-native-onesignal");
+    if (!oneSignalInitialized) {
+      OneSignal.initialize(appId);
+      void OneSignal.Notifications.requestPermission(true);
+      oneSignalInitialized = true;
+    }
+    OneSignal.login(userId);
+  } catch {
+    // Native OneSignal module not present in this build
+  }
+}
 
 export async function registerDeviceForPushNotifications(): Promise<void> {
   try {
@@ -104,6 +126,7 @@ export function useRealtimeNotifications(queryClient: QueryClient): void {
     if (!accessToken || !userId) return;
 
     void registerDeviceForPushNotifications();
+    syncOneSignalUser(userId);
 
     let tokenSub: Notifications.EventSubscription | null = null;
     if (!isExpoGoAndroid) {
