@@ -1,28 +1,23 @@
 @import "tailwindcss";
 
-:where(html:not([data-theme])) {
-  color-scheme: light;
-}
-
 @layer base {
-  html,
   body {
-    overflow-x: clip;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
+    *, *::before, *::after {
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
   }
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
 }
 
 @keyframes marquee-ltr {
