@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import io
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
@@ -218,6 +220,13 @@ def import_students_csv(
     return ok({"imported_count": created}, request)
 
 
+def _safe_csv_cell(val: str) -> str:
+    s = str(val or "")
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{s}"
+    return s
+
+
 @router.get("/students/export-csv")
 def export_students_csv(
     request: Request,
@@ -229,11 +238,20 @@ def export_students_csv(
         .outerjoin(Batch, Batch.id == Student.batch_id)
         .order_by(Student.admission_number.asc())
     ).all()
-    lines = ["AdmissionNo,FullName,Grade,Batch,Status,AdmissionDate"]
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["AdmissionNo", "FullName", "Grade", "Batch", "Status", "AdmissionDate"])
     for st, b in rows:
         bname = b.name if b else "Unassigned"
-        lines.append(f"{st.admission_number},{st.full_name},{st.grade_name},{bname},{st.status},{st.admission_date.isoformat()}")
-    return ok({"csv": "\n".join(lines), "count": len(rows)}, request)
+        writer.writerow([
+            _safe_csv_cell(st.admission_number),
+            _safe_csv_cell(st.full_name),
+            _safe_csv_cell(st.grade_name),
+            _safe_csv_cell(bname),
+            _safe_csv_cell(st.status),
+            st.admission_date.isoformat(),
+        ])
+    return ok({"csv": buf.getvalue().rstrip("\r\n"), "count": len(rows)}, request)
 
 
 # ---------------------------------------------------------------------------

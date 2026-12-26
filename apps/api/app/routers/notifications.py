@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 import jwt
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, WebSocket, WebSocketDisconnect
@@ -38,6 +39,8 @@ def register_device(
         select(DevicePushToken).where(DevicePushToken.expo_push_token == payload.device_token)
     )
     if existing:
+        if existing.user_id != ctx.user.id and existing.is_active:
+            raise AppError(409, "PUSH_TOKEN_IN_USE", "Push token is already registered to another active session.")
         existing.user_id = ctx.user.id
         existing.platform = payload.platform
         existing.device_name = payload.device_name or existing.device_name
@@ -242,6 +245,11 @@ def send_notification(
         )
         if not set(payload.batch_ids).issubset(assigned_ids):
             raise AppError(403, "FORBIDDEN", "You are not assigned to one or more selected batches.")
+
+    if payload.attachment_url:
+        parsed_att = urlparse(payload.attachment_url.strip())
+        if parsed_att.scheme.lower() not in ("http", "https") or not parsed_att.netloc:
+            raise AppError(422, "INVALID_URL", "Attachment URL must be a valid http or https link.")
 
     recipients = resolve_audience_users(
         db,

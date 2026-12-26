@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from typing import Literal
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -222,6 +223,8 @@ def create_exam(
     if not batch:
         raise AppError(404, "BATCH_NOT_FOUND", "Batch not found.")
     if ctx.role_code == "teacher" and batch.id not in _teacher_batch_ids(db, ctx.user.id):
+        raise AppError(403, "BATCH_ACCESS_DENIED", "You can only add syllabus topics to assigned batches.")
+    if ctx.role_code == "teacher" and batch.id not in _teacher_batch_ids(db, ctx.user.id):
         raise AppError(403, "BATCH_ACCESS_DENIED", "You can only create exams for assigned batches.")
 
     ex = Exam(
@@ -328,9 +331,12 @@ def save_exam_marks(
         raise AppError(403, "BATCH_ACCESS_DENIED", "Not assigned to this exam's batch.")
 
     existing = {r.student_id: r for r in db.scalars(select(ExamResult).where(ExamResult.exam_id == ex.id)).all()}
+    valid_sids = set(db.scalars(select(Student.id).where(Student.batch_id == ex.batch_id)).all())
     max_m = float(ex.max_marks)
 
     for entry in payload.entries:
+        if entry.student_id not in valid_sids:
+            raise AppError(403, "STUDENT_NOT_IN_BATCH", "Student does not belong to this exam's batch.")
         if not entry.is_absent and entry.marks_obtained is not None and entry.marks_obtained > max_m:
             raise AppError(422, "MARKS_EXCEED_MAX", f"Marks cannot exceed max marks ({max_m}).")
         row = existing.get(entry.student_id)
@@ -434,6 +440,8 @@ def create_homework(
     if not batch:
         raise AppError(404, "BATCH_NOT_FOUND", "Batch not found.")
     if ctx.role_code == "teacher" and batch.id not in _teacher_batch_ids(db, ctx.user.id):
+        raise AppError(403, "BATCH_ACCESS_DENIED", "You can only add syllabus topics to assigned batches.")
+    if ctx.role_code == "teacher" and batch.id not in _teacher_batch_ids(db, ctx.user.id):
         raise AppError(403, "BATCH_ACCESS_DENIED", "You can only assign homework to your batches.")
 
     hw = HomeworkAssignment(
@@ -511,6 +519,9 @@ def grade_homework_submission(
     sub = db.get(HomeworkSubmission, submission_id)
     if not sub:
         raise AppError(404, "SUBMISSION_NOT_FOUND", "Submission not found.")
+    hw = db.get(HomeworkAssignment, sub.homework_id)
+    if ctx.role_code == "teacher" and (not hw or hw.batch_id not in _teacher_batch_ids(db, ctx.user.id)):
+        raise AppError(403, "BATCH_ACCESS_DENIED", "Not assigned to this homework's batch.")
     sub.score = payload.score
     sub.feedback = payload.feedback.strip()
     sub.status = "checked"
@@ -563,7 +574,12 @@ def create_material(
     if not batch:
         raise AppError(404, "BATCH_NOT_FOUND", "Batch not found.")
     if ctx.role_code == "teacher" and batch.id not in _teacher_batch_ids(db, ctx.user.id):
+        raise AppError(403, "BATCH_ACCESS_DENIED", "You can only add syllabus topics to assigned batches.")
+    if ctx.role_code == "teacher" and batch.id not in _teacher_batch_ids(db, ctx.user.id):
         raise AppError(403, "BATCH_ACCESS_DENIED", "You can only publish materials to assigned batches.")
+    parsed_url = urlparse(payload.resource_url.strip())
+    if parsed_url.scheme.lower() not in ("http", "https") or not parsed_url.netloc:
+        raise AppError(422, "INVALID_URL", "Resource URL must be a valid http or https link.")
     m = StudyMaterial(
         batch_id=batch.id,
         subject_name=payload.subject_name.strip(),
@@ -704,6 +720,8 @@ def create_syllabus_topic(
     batch = db.get(Batch, payload.batch_id)
     if not batch:
         raise AppError(404, "BATCH_NOT_FOUND", "Batch not found.")
+    if ctx.role_code == "teacher" and batch.id not in _teacher_batch_ids(db, ctx.user.id):
+        raise AppError(403, "BATCH_ACCESS_DENIED", "You can only add syllabus topics to assigned batches.")
     t = SyllabusTopic(batch_id=batch.id, subject_name=payload.subject_name.strip(), title=payload.title.strip(), is_completed=False)
     db.add(t)
     db.commit()
@@ -720,6 +738,8 @@ def toggle_syllabus_topic(
     t = db.get(SyllabusTopic, topic_id)
     if not t:
         raise AppError(404, "TOPIC_NOT_FOUND", "Syllabus topic not found.")
+    if ctx.role_code == "teacher" and t.batch_id not in _teacher_batch_ids(db, ctx.user.id):
+        raise AppError(403, "BATCH_ACCESS_DENIED", "Not assigned to this syllabus batch.")
     t.is_completed = not t.is_completed
     t.completed_at = datetime.now(UTC) if t.is_completed else None
     db.commit()
