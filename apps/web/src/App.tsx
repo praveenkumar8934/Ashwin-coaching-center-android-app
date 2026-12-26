@@ -283,11 +283,11 @@ export default function App() {
 
             {/* Hero Right: Interactive Hairline Concept Ladder + Student App */}
             <div className="lg:col-span-5 space-y-5">
-              <div className="overflow-hidden rounded-2xl border border-[var(--border-ink-hairline)] bg-[#0f1012]">
+              <div className="overflow-hidden rounded-2xl border border-[var(--border-ink-hairline)] bg-[#0a0a0c]">
                 <iframe
                   src="/hairline-concept-ladder.html?theme=dark"
                   title="Concept Ladder — Class 1 to 12 progression"
-                  className="h-[340px] w-full border-0 block"
+                  className="h-[440px] w-full border-0 block"
                 />
               </div>
 
