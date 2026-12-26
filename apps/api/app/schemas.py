@@ -125,6 +125,7 @@ class ProfileUpdatePayload(BaseModel):
     school_name: str | None = Field(default=None, max_length=150)
     address: str | None = Field(default=None, max_length=500)
     designation: str | None = Field(default=None, max_length=120)
+    current_password: str | None = Field(default=None, min_length=4, max_length=128)
 
 
 class ChangePasswordPayload(BaseModel):

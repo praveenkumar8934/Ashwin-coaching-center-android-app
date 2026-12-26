@@ -28,12 +28,17 @@ def update_profile(
         ctx.user.full_name = payload.full_name.strip()
     if payload.email is not None:
         clean_email = str(payload.email).lower().strip()
-        existing_email = db.scalar(
-            select(User).where(func.lower(User.email) == clean_email, User.id != ctx.user.id)
-        )
-        if existing_email:
-            raise AppError(409, "EMAIL_EXISTS", "This email is already used by another account.")
-        ctx.user.email = clean_email
+        if clean_email != (ctx.user.email or "").lower():
+            if not ctx.user.password_hash:
+                raise AppError(403, "EMAIL_CHANGE_FORBIDDEN", "Contact Admin to update your OAuth-linked email.")
+            if not payload.current_password or not verify_password(payload.current_password, ctx.user.password_hash):
+                raise AppError(401, "INVALID_CREDENTIALS", "Current password is required to change your email.")
+            existing_email = db.scalar(
+                select(User).where(func.lower(User.email) == clean_email, User.id != ctx.user.id)
+            )
+            if existing_email:
+                raise AppError(409, "EMAIL_EXISTS", "This email is already used by another account.")
+            ctx.user.email = clean_email
     if payload.phone is not None and payload.phone.strip():
         norm_phone = normalize_indian_phone(payload.phone)
         if not norm_phone:

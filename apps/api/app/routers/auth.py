@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
 import jwt
@@ -105,6 +105,11 @@ def _issue_user_session(
 
 
 def _verify_google_id_token(id_token: str) -> dict:
+    settings = get_settings()
+    allowed_auds = [a.strip() for a in settings.google_client_ids.split(",") if a.strip()]
+    if not allowed_auds and not settings.is_dev:
+        raise AppError(503, "GOOGLE_AUTH_UNCONFIGURED", "Direct Google token login is disabled on this server.")
+
     try:
         resp = httpx.get(
             "https://oauth2.googleapis.com/tokeninfo",
@@ -118,8 +123,6 @@ def _verify_google_id_token(id_token: str) -> dict:
         raise AppError(401, "GOOGLE_TOKEN_INVALID", "Invalid or expired Google Sign-In token.")
 
     info = resp.json()
-    settings = get_settings()
-    allowed_auds = [a.strip() for a in settings.google_client_ids.split(",") if a.strip()]
     if allowed_auds and info.get("aud") not in allowed_auds:
         raise AppError(401, "GOOGLE_AUDIENCE_MISMATCH", "Google token does not match this app's client ID.")
     if str(info.get("email_verified", "")).lower() != "true" or not info.get("email"):
@@ -128,12 +131,32 @@ def _verify_google_id_token(id_token: str) -> dict:
 
 
 def _verify_google_access_token(access_token: str) -> dict:
+    settings = get_settings()
+    allowed_auds = [a.strip() for a in settings.google_client_ids.split(",") if a.strip()]
+    if not allowed_auds and not settings.is_dev:
+        raise AppError(503, "GOOGLE_AUTH_UNCONFIGURED", "Direct Google token login is disabled on this server.")
+
     try:
+        if allowed_auds:
+            tok_resp = httpx.get(
+                "https://oauth2.googleapis.com/tokeninfo",
+                params={"access_token": access_token},
+                timeout=8.0,
+            )
+            if tok_resp.status_code != 200:
+                raise AppError(401, "GOOGLE_TOKEN_INVALID", "Invalid or expired Google Sign-In token.")
+            tok_info = tok_resp.json()
+            aud = tok_info.get("aud") or tok_info.get("issued_to")
+            if aud not in allowed_auds:
+                raise AppError(401, "GOOGLE_AUDIENCE_MISMATCH", "Google token does not match this app's client ID.")
+
         resp = httpx.get(
             "https://www.googleapis.com/oauth2/v3/userinfo",
             headers={"Authorization": f"Bearer {access_token}"},
             timeout=8.0,
         )
+    except AppError:
+        raise
     except Exception as exc:
         raise AppError(502, "GOOGLE_AUTH_UNAVAILABLE", "Could not verify Google token right now.") from exc
 
@@ -184,11 +207,26 @@ def _public_base_url(request: Request) -> str:
     return f"{proto}://{host}".rstrip("/")
 
 
+def _validate_app_redirect(app_redirect: str) -> str:
+    settings = get_settings()
+    parsed = urlparse(app_redirect.strip())
+    scheme = parsed.scheme.lower()
+    if scheme in ("ashwinstudent", "ashwinstaff"):
+        return app_redirect.strip()
+    if settings.is_dev and (
+        scheme in ("exp", "exps")
+        or (scheme in ("http", "https") and parsed.hostname in ("localhost", "127.0.0.1"))
+    ):
+        return app_redirect.strip()
+    raise AppError(400, "INVALID_REDIRECT_URI", "Invalid app redirect URI.")
+
+
 @router.get("/neon-google/start", response_class=HTMLResponse)
 def neon_google_start(request: Request, app_redirect: str = Query(..., min_length=3)):
+    safe_redirect = _validate_app_redirect(app_redirect)
     settings = get_settings()
     base = _public_base_url(request)
-    callback_url = f"{base}/api/v1/auth/neon-google/callback?{urlencode({'app_redirect': app_redirect})}"
+    callback_url = f"{base}/api/v1/auth/neon-google/callback?{urlencode({'app_redirect': safe_redirect})}"
     neon_social_url = f"{settings.neon_auth_url.rstrip('/')}/sign-in/social"
     html = f"""<!doctype html>
 <html>
@@ -229,8 +267,9 @@ def neon_google_callback(
     app_redirect: str = Query(..., min_length=3),
     neon_auth_session_verifier: str | None = Query(default=None),
 ):
+    safe_redirect = _validate_app_redirect(app_redirect)
     settings = get_settings()
-    sep = "&" if "?" in app_redirect else "?"
+    sep = "&" if "?" in safe_redirect else "?"
     try:
         params = {"neon_auth_session_verifier": neon_auth_session_verifier} if neon_auth_session_verifier else {}
         resp = httpx.get(
@@ -240,14 +279,14 @@ def neon_google_callback(
             timeout=10.0,
         )
         if resp.status_code != 200:
-            return RedirectResponse(f"{app_redirect}{sep}{urlencode({'error': 'Google session verification failed.'})}")
+            return RedirectResponse(f"{safe_redirect}{sep}{urlencode({'error': 'Google session verification failed.'})}")
         body = resp.json() or {}
         user_obj = body.get("user") if isinstance(body, dict) else None
         email = str((user_obj or {}).get("email") or "").strip().lower()
         if not email:
-            return RedirectResponse(f"{app_redirect}{sep}{urlencode({'error': 'Google account email not returned by Neon Auth.'})}")
+            return RedirectResponse(f"{safe_redirect}{sep}{urlencode({'error': 'Google account email not returned by Neon Auth.'})}")
     except Exception:
-        return RedirectResponse(f"{app_redirect}{sep}{urlencode({'error': 'Could not complete Google Sign-In with Neon Auth.'})}")
+        return RedirectResponse(f"{safe_redirect}{sep}{urlencode({'error': 'Could not complete Google Sign-In with Neon Auth.'})}")
 
     now = datetime.now(UTC)
     short_token = jwt.encode(
@@ -260,7 +299,7 @@ def neon_google_callback(
         settings.jwt_secret_key,
         algorithm=settings.jwt_algorithm,
     )
-    return RedirectResponse(f"{app_redirect}{sep}{urlencode({'neon_token': short_token})}")
+    return RedirectResponse(f"{safe_redirect}{sep}{urlencode({'neon_token': short_token})}")
 
 
 @router.post("/neon-google/exchange")

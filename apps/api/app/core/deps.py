@@ -39,6 +39,7 @@ class AuthContext:
     role_name: str
     data_scope: str
     permissions: list[str]
+    admission_status: str = "approved"
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -189,6 +190,7 @@ def get_auth_context(
         role_name=data["role_name"],
         data_scope=data["data_scope"],
         permissions=data["permissions"],
+        admission_status=data["admission_status"],
     )
 
 
@@ -196,6 +198,8 @@ def require_roles(*allowed: str):
     def _guard(ctx: AuthContext = Depends(get_auth_context)) -> AuthContext:
         if ctx.role_code not in allowed:
             raise AppError(403, "PERMISSION_DENIED", "You are not authorized to access this resource.")
+        if ctx.role_code in ("teacher", "student") and ctx.admission_status != "approved":
+            raise AppError(403, "APPROVAL_REQUIRED", "Your account is pending admin approval.")
         return ctx
 
     return _guard
