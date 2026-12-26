@@ -281,26 +281,24 @@ export default function App() {
               </div>
             </div>
 
-            {/* Hero Right: Interactive Hairline Concept Ladder + Student App */}
-            <div className="lg:col-span-5 space-y-5">
-              <div className="overflow-hidden rounded-2xl border border-[var(--border-ink-hairline)] bg-[#0a0a0c]">
-                <iframe
-                  src="/hairline-concept-ladder.html?theme=dark"
-                  title="Concept Ladder — Class 1 to 12 progression"
-                  className="h-[510px] w-full border-0 block"
-                />
-              </div>
-
-              <div className="rounded-2xl border border-[var(--border-ink-hairline)] bg-[var(--bg-ink-elevated)] p-5 space-y-4">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <img src="/logo.jpg" alt="Ashwin Coaching Center" className="h-11 w-11 rounded-lg bg-white p-0.5 object-contain" />
-                    <div>
-                      <h2 className="text-base font-semibold text-white">Student &amp; Parent App</h2>
-                      <p className="text-xs text-[var(--text-on-ink-muted)]">Attendance, homework, fees, and AI tutor</p>
-                    </div>
+            {/* Hero Right: Student & Parent App Card */}
+            <div className="lg:col-span-5">
+              <div className="rounded-2xl border border-[var(--border-ink-hairline)] bg-[var(--bg-ink-elevated)] p-6 space-y-5">
+                <div className="flex items-center gap-3.5">
+                  <img src="/logo.jpg" alt="Ashwin Coaching Center" className="h-12 w-12 rounded-lg bg-white p-0.5 object-contain" />
+                  <div>
+                    <h2 className="text-lg font-semibold text-white">Student &amp; Parent App</h2>
+                    <p className="text-xs text-[var(--text-on-ink-muted)]">Connected directly with classroom operations</p>
                   </div>
                 </div>
+                <ul className="space-y-2.5 text-sm text-[var(--text-on-ink-muted)]">
+                  {APP_HIGHLIGHTS.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5">
+                      <Check className="h-4 w-4 mt-0.5 shrink-0 text-[var(--accent-warm)]" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
                 <a
                   href="https://expo.dev/accounts/praveen_kumar_89/projects/ashwin-coaching-student/builds/241351c6-9e33-40ff-a3c0-250b1af963f1"
                   target="_blank"
