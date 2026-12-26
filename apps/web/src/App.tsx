@@ -1,4 +1,18 @@
 import React, { useEffect, useState } from "react";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Divider } from "@astryxdesign/core/Divider";
+import { Grid } from "@astryxdesign/core/Grid";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
+import { Section } from "@astryxdesign/core/Section";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { VStack } from "@astryxdesign/core/VStack";
 import {
   ArrowRight,
   Award,
@@ -72,6 +86,21 @@ const DEFAULT_COURSES = [
   { id: "c4", name: "Class 11 & 12 Senior Coaching", code: "CLS-11-12", grade_name: "Class 11 - 12", batch_type: "concept_coaching", teacher_name: "Subject Specialists" },
 ];
 
+const GRADE_OPTIONS = [
+  "Class 1",
+  "Class 2",
+  "Class 3",
+  "Class 4",
+  "Class 5",
+  "Class 6",
+  "Class 7",
+  "Class 8",
+  "Class 9",
+  "Class 10",
+  "Class 11",
+  "Class 12",
+];
+
 const REVIEWS = [
   { name: "Rohan Verma", role: "Class 10 Student", quote: "Daily practice sheets and weekly tests boosted my Maths and Science scores from 74% to 95%." },
   { name: "Sunita Sharma", role: "Parent (Class 4)", quote: "Teachers give personal attention to every young child and keep parents updated on attendance every day." },
@@ -89,6 +118,11 @@ const APP_HIGHLIGHTS = [
   "Online UPI fee payments with instant digital receipts",
   "24×7 AI Study Assistant for instant concept and formula help",
 ];
+
+const STUDENT_APP_URL =
+  "https://expo.dev/accounts/praveen_kumar_89/projects/ashwin-coaching-student/builds/241351c6-9e33-40ff-a3c0-250b1af963f1";
+const STAFF_APP_URL =
+  "https://expo.dev/accounts/praveen_kumar_89/projects/ashwin-coaching-staff/builds/fa05556f-7a47-4f66-aca3-1f130a746128";
 
 export default function App() {
   const [site, setSite] = useState<PublicSiteData | null>(null);
@@ -167,219 +201,221 @@ export default function App() {
   };
   const batches = site && site.batches.length > 0 ? site.batches : DEFAULT_COURSES;
 
+  const scrollTo = (id: string) => {
+    setMobileMenu(false);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg-paper)] text-[var(--text-primary)]">
+    <VStack gap={0} minHeight="100vh">
       {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--bg-paper)]/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 lg:px-8">
           <a href="#top" className="flex items-center gap-3.5 cursor-pointer rounded-lg">
             <img
               src="/logo.jpg"
               alt="Ashwin Coaching Center Logo"
-              className="h-11 w-11 rounded-lg border border-[var(--border-hairline)] object-contain bg-white p-0.5"
+              className="h-11 w-11 rounded-lg border border-slate-200 object-contain bg-white p-0.5"
             />
-            <div>
-              <span className="block text-base font-semibold tracking-tight text-[var(--bg-ink)] sm:text-lg">
+            <VStack gap={0}>
+              <Text weight="semibold" size="base" display="block">
                 {inst.name}
-              </span>
-              <span className="block text-xs font-medium text-[var(--accent)]">
+              </Text>
+              <Text size="xsm" color="secondary" display="block">
                 Coaching Institute for Class 1 to 12
-              </span>
-            </div>
+              </Text>
+            </VStack>
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[var(--text-secondary)]" aria-label="Main navigation">
-            <a href="#courses" className="hover:text-[var(--text-primary)] transition-colors cursor-pointer">Courses</a>
-            <a href="#features" className="hover:text-[var(--text-primary)] transition-colors cursor-pointer">Student App</a>
-            <a href="#gallery" className="hover:text-[var(--text-primary)] transition-colors cursor-pointer">Toppers</a>
-            <a href="#notices" className="hover:text-[var(--text-primary)] transition-colors cursor-pointer">Notices</a>
-            <a href="#contact" className="hover:text-[var(--text-primary)] transition-colors cursor-pointer">Contact</a>
+          <nav className="hidden md:flex items-center gap-7" aria-label="Main navigation">
+            <Link href="#courses">Courses</Link>
+            <Link href="#features">Student App</Link>
+            <Link href="#gallery">Toppers</Link>
+            <Link href="#notices">Notices</Link>
+            <Link href="#contact">Contact</Link>
           </nav>
 
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              aria-label="Toggle Menu"
-              onClick={() => setMobileMenu((v) => !v)}
-              className="inline-flex md:hidden min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] cursor-pointer"
-            >
-              {mobileMenu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
+            <div className="hidden md:block">
+              <Button label="Apply Now" variant="primary" size="md" onClick={() => scrollTo("enquiry")} />
+            </div>
+            <div className="md:hidden">
+              <Button
+                label="Toggle Menu"
+                isIconOnly
+                variant="secondary"
+                icon={mobileMenu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                onClick={() => setMobileMenu((v) => !v)}
+              />
+            </div>
           </div>
         </div>
 
         {mobileMenu ? (
-          <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6 py-4 md:hidden">
-            <div className="flex flex-col gap-3 text-sm font-medium text-[var(--text-secondary)]">
-              <a href="#courses" onClick={() => setMobileMenu(false)} className="py-2">Courses & Batches</a>
-              <a href="#features" onClick={() => setMobileMenu(false)} className="py-2">Student App</a>
-              <a href="#gallery" onClick={() => setMobileMenu(false)} className="py-2">Toppers & Gallery</a>
-              <a href="#notices" onClick={() => setMobileMenu(false)} className="py-2">Notices & Events</a>
-              <a
-                href="#enquiry"
-                onClick={() => setMobileMenu(false)}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--bg-ink)] px-4 py-2.5 text-white font-semibold"
-              >
-                Apply for Admission
-              </a>
-            </div>
+          <div className="border-t border-slate-200 bg-white px-6 py-4 md:hidden">
+            <VStack gap={3}>
+              <Link href="#courses" onClick={() => setMobileMenu(false)}>Courses &amp; Batches</Link>
+              <Link href="#features" onClick={() => setMobileMenu(false)}>Student App</Link>
+              <Link href="#gallery" onClick={() => setMobileMenu(false)}>Toppers &amp; Gallery</Link>
+              <Link href="#notices" onClick={() => setMobileMenu(false)}>Notices &amp; Events</Link>
+              <Button label="Apply for Admission" variant="primary" width="100%" onClick={() => scrollTo("enquiry")} />
+            </VStack>
           </div>
         ) : null}
       </header>
 
       <main id="top" className="flex-1">
         {/* Hero */}
-        <section className="bg-[var(--bg-ink)] text-[var(--text-on-ink)] border-b border-[var(--border-ink-hairline)]">
-          <div className="mx-auto grid max-w-7xl gap-12 px-6 py-16 sm:py-20 lg:grid-cols-12 lg:items-center lg:px-8 lg:py-24">
-            <div className="lg:col-span-7 space-y-6">
-              <p className="text-sm font-medium text-[var(--accent-warm)]">
-                Admissions open for 2026–27 (Class 1 to 12)
-              </p>
-              <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl lg:text-[3.25rem] leading-[1.1]">
-                Master every concept with purposeful classroom coaching
-              </h1>
-              <p className="max-w-xl text-base leading-relaxed text-[var(--text-on-ink-muted)] sm:text-lg">
-                Dedicated tuition for Classes 1 to 12 built around deep conceptual clarity, daily attendance tracking, weekly evaluations, and our connected mobile app.
-              </p>
-
-              <div className="flex flex-wrap gap-4 pt-2">
-                <a
-                  href="#enquiry"
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[var(--accent-warm)] px-6 py-3 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-400 cursor-pointer"
-                >
-                  <span>Apply Now</span>
-                  <ArrowRight className="h-4 w-4" />
-                </a>
-                <a
-                  href="#courses"
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-lg border border-[var(--border-ink-hairline)] bg-transparent px-6 py-3 text-sm font-medium text-[var(--text-on-ink)] transition-colors hover:bg-white/10 cursor-pointer"
-                >
-                  Explore Coaching Batches
-                </a>
-              </div>
-
-              {/* Live Stats */}
-              <div className="grid grid-cols-3 gap-6 pt-6 border-t border-[var(--border-ink-hairline)] max-w-lg tabular-nums">
-                <div>
-                  <div className="text-2xl font-semibold text-white sm:text-3xl">
-                    {site ? `${Math.max(site.stats.active_students, 1)}+` : "250+"}
-                  </div>
-                  <div className="mt-1 text-xs text-[var(--text-on-ink-muted)]">Active students</div>
-                </div>
-                <div>
-                  <div className="text-2xl font-semibold text-[var(--accent-warm)] sm:text-3xl">
-                    {site ? `${Math.max(site.stats.total_teachers, 1)}+` : "15+"}
-                  </div>
-                  <div className="mt-1 text-xs text-[var(--text-on-ink-muted)]">Faculty mentors</div>
-                </div>
-                <div>
-                  <div className="text-2xl font-semibold text-white sm:text-3xl">
-                    {site ? site.stats.active_batches : "8+"}
-                  </div>
-                  <div className="mt-1 text-xs text-[var(--text-on-ink-muted)]">Focused batches</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Hero Right: Student & Parent App Card */}
-            <div className="lg:col-span-5">
-              <div className="rounded-2xl border border-[var(--border-ink-hairline)] bg-[var(--bg-ink-elevated)] p-6 space-y-5">
-                <div className="flex items-center gap-3.5">
-                  <img src="/logo.jpg" alt="Ashwin Coaching Center" className="h-12 w-12 rounded-lg bg-white p-0.5 object-contain" />
+        <Section variant="section" paddingBlock={10} paddingInline={6} dividers={["bottom"]}>
+          <div className="mx-auto max-w-7xl py-6 lg:py-10">
+            <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
+              <div className="lg:col-span-7">
+                <VStack gap={5}>
                   <div>
-                    <h2 className="text-lg font-semibold text-white">Student &amp; Parent App</h2>
-                    <p className="text-xs text-[var(--text-on-ink-muted)]">Connected directly with classroom operations</p>
+                    <Badge label="Admissions open for 2026–27 · Class 1 to 12" variant="info" />
                   </div>
-                </div>
-                <ul className="space-y-2.5 text-sm text-[var(--text-on-ink-muted)]">
-                  {APP_HIGHLIGHTS.map((item) => (
-                    <li key={item} className="flex items-start gap-2.5">
-                      <Check className="h-4 w-4 mt-0.5 shrink-0 text-[var(--accent-warm)]" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-                <a
-                  href="https://expo.dev/accounts/praveen_kumar_89/projects/ashwin-coaching-student/builds/241351c6-9e33-40ff-a3c0-250b1af963f1"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-white text-sm font-semibold text-[var(--bg-ink)] transition-colors hover:bg-slate-100 cursor-pointer"
-                >
-                  <span>Download Student App</span>
-                  <ArrowRight className="h-4 w-4" />
-                </a>
+                  <Heading level={1} type="display-1" weight="semibold">
+                    Master every concept with purposeful classroom coaching
+                  </Heading>
+                  <Text type="large" color="secondary" as="p">
+                    Dedicated tuition for Classes 1 to 12 built around deep conceptual clarity, daily attendance tracking, weekly evaluations, and our connected mobile app.
+                  </Text>
+
+                  <HStack gap={3}>
+                    <Button
+                      label="Apply Now"
+                      variant="primary"
+                      size="lg"
+                      endContent={<ArrowRight className="h-4 w-4" />}
+                      onClick={() => scrollTo("enquiry")}
+                    />
+                    <Button
+                      label="Explore Coaching Batches"
+                      variant="secondary"
+                      size="lg"
+                      onClick={() => scrollTo("courses")}
+                    />
+                  </HStack>
+
+                  <Divider />
+
+                  <Grid columns={3} gap={6}>
+                    <VStack gap={1}>
+                      <Heading level={3} type="display-3" weight="semibold">
+                        <span className="tabular-nums">{site ? `${Math.max(site.stats.active_students, 1)}+` : "250+"}</span>
+                      </Heading>
+                      <Text size="sm" color="secondary">Active students</Text>
+                    </VStack>
+                    <VStack gap={1}>
+                      <Heading level={3} type="display-3" weight="semibold">
+                        <span className="tabular-nums">{site ? `${Math.max(site.stats.total_teachers, 1)}+` : "15+"}</span>
+                      </Heading>
+                      <Text size="sm" color="secondary">Faculty mentors</Text>
+                    </VStack>
+                    <VStack gap={1}>
+                      <Heading level={3} type="display-3" weight="semibold">
+                        <span className="tabular-nums">{site ? site.stats.active_batches : "8+"}</span>
+                      </Heading>
+                      <Text size="sm" color="secondary">Focused batches</Text>
+                    </VStack>
+                  </Grid>
+                </VStack>
+              </div>
+
+              <div className="lg:col-span-5">
+                <Card padding={6} elevation="low">
+                  <VStack gap={5}>
+                    <HStack gap={3}>
+                      <img
+                        src="/logo.jpg"
+                        alt="Ashwin Coaching Center"
+                        className="h-12 w-12 rounded-lg border border-slate-200 bg-white p-0.5 object-contain"
+                      />
+                      <VStack gap={0.5}>
+                        <Heading level={2}>Student &amp; Parent App</Heading>
+                        <Text size="sm" color="secondary">Connected directly with classroom operations</Text>
+                      </VStack>
+                    </HStack>
+
+                    <Divider />
+
+                    <VStack gap={2}>
+                      {APP_HIGHLIGHTS.map((item) => (
+                        <HStack key={item} gap={2}>
+                          <Check className="h-4 w-4 mt-0.5 shrink-0 text-amber-600" />
+                          <Text size="sm" color="secondary">{item}</Text>
+                        </HStack>
+                      ))}
+                    </VStack>
+
+                    <Button
+                      label="Download Student App"
+                      variant="primary"
+                      width="100%"
+                      endContent={<ArrowRight className="h-4 w-4" />}
+                      onClick={() => window.open(STUDENT_APP_URL, "_blank", "noopener,noreferrer")}
+                    />
+                  </VStack>
+                </Card>
               </div>
             </div>
           </div>
-        </section>
+        </Section>
 
         {/* Courses & Batches */}
-        <section id="courses" className="mx-auto max-w-7xl px-6 py-20 lg:px-8">
-          <div className="max-w-2xl">
-            <p className="text-sm font-medium text-[var(--accent)]">Coaching programs</p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--bg-ink)] sm:text-4xl">
-              Concept mastery batches (Class 1 to 12)
-            </h2>
-            <p className="mt-3 text-base text-[var(--text-secondary)]">
-              Dedicated classroom coaching designed to build rock-solid fundamentals, conceptual clarity, and academic confidence.
-            </p>
-          </div>
+        <Section id="courses" variant="muted" paddingBlock={10} paddingInline={6} dividers={["bottom"]}>
+          <div className="mx-auto max-w-7xl py-6">
+            <VStack gap={3}>
+              <Text size="sm" weight="medium" color="accent">Coaching programs</Text>
+              <Heading level={2} type="display-2" weight="semibold">
+                Concept mastery batches (Class 1 to 12)
+              </Heading>
+              <Text type="body" color="secondary" as="p">
+                Dedicated classroom coaching designed to build rock-solid fundamentals, conceptual clarity, and academic confidence.
+              </Text>
+            </VStack>
 
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {batches.map((b) => (
-              <div
-                key={b.id}
-                className="flex flex-col justify-between rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 transition-colors hover:border-[var(--accent)]/40"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--bg-ink)]">
-                      <Layers className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      {b.grade_name}
-                    </span>
-                    <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">{b.code}</span>
-                  </div>
-                  <h3 className="mt-4 text-lg font-semibold text-[var(--bg-ink)]">{b.name}</h3>
-                  <p className="mt-2 text-sm text-[var(--text-secondary)] flex items-center gap-1.5">
-                    <Users className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
-                    <span>Mentor: {b.teacher_name}</span>
-                  </p>
-                </div>
-                <div className="mt-5 pt-4 border-t border-[var(--border-hairline)] flex items-center justify-between">
-                  <span className="text-xs font-medium text-[var(--accent)]">Concept Coaching</span>
-                  <a
-                    href="#enquiry"
-                    className="inline-flex items-center gap-1 text-sm font-medium text-[var(--bg-ink)] hover:text-[var(--accent)] transition-colors cursor-pointer"
-                  >
-                    <span>Enquire</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-              </div>
-            ))}
+            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {batches.map((b) => (
+                <Card key={b.id} padding={6}>
+                  <VStack gap={4}>
+                    <HStack hAlign="between">
+                      <Badge label={b.grade_name} variant="orange" icon={<Layers className="h-3.5 w-3.5" />} />
+                      <Text size="xsm" color="secondary">
+                        <span className="tabular-nums">{b.code}</span>
+                      </Text>
+                    </HStack>
+                    <Heading level={3}>{b.name}</Heading>
+                    <HStack gap={1.5}>
+                      <Users className="h-4 w-4 text-slate-400 shrink-0" />
+                      <Text size="sm" color="secondary">Mentor: {b.teacher_name}</Text>
+                    </HStack>
+                    <Divider />
+                    <HStack hAlign="between">
+                      <Text size="xsm" weight="medium" color="accent">Concept Coaching</Text>
+                      <Button label="Enquire" variant="ghost" size="sm" onClick={() => scrollTo("enquiry")} />
+                    </HStack>
+                  </VStack>
+                </Card>
+              ))}
+            </div>
           </div>
-        </section>
+        </Section>
 
         {/* Student & Parent App Deep Dive */}
-        <section id="features" className="bg-[var(--bg-surface)] border-y border-[var(--border-hairline)] py-20">
-          <div className="mx-auto max-w-7xl px-6 lg:px-8">
+        <Section id="features" variant="section" paddingBlock={10} paddingInline={6} dividers={["bottom"]}>
+          <div className="mx-auto max-w-7xl py-6">
             <div className="grid gap-12 lg:grid-cols-12 lg:items-start">
-              <div className="lg:col-span-4 space-y-4">
-                <p className="text-sm font-medium text-[var(--accent)]">Connected learning ecosystem</p>
-                <h2 className="text-3xl font-semibold tracking-tight text-[var(--bg-ink)] sm:text-4xl">
-                  Inside the Ashwin Student &amp; Parent App
-                </h2>
-                <p className="text-base leading-relaxed text-[var(--text-secondary)]">
-                  Every classroom session connects directly to our mobile app so students stay organized and parents stay informed in real time.
-                </p>
-                <ul className="space-y-2.5 pt-2 text-sm text-[var(--text-secondary)]">
-                  {APP_HIGHLIGHTS.map((item) => (
-                    <li key={item} className="flex items-start gap-2.5">
-                      <Check className="h-4 w-4 mt-0.5 shrink-0 text-[var(--accent)]" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
+              <div className="lg:col-span-4">
+                <VStack gap={4}>
+                  <Text size="sm" weight="medium" color="accent">Connected learning ecosystem</Text>
+                  <Heading level={2} type="display-2" weight="semibold">
+                    Inside the Ashwin Student &amp; Parent App
+                  </Heading>
+                  <Text type="body" color="secondary" as="p">
+                    Every classroom session connects directly to our mobile app so students stay organized and parents stay informed in real time.
+                  </Text>
+                </VStack>
               </div>
 
               <div className="lg:col-span-8 grid gap-6 sm:grid-cols-2">
@@ -393,321 +429,289 @@ export default function App() {
                 ].map((f) => {
                   const Icon = f.icon;
                   return (
-                    <div key={f.title} className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-paper)] p-6">
-                      <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--bg-ink)] text-[var(--accent-warm)]">
-                        <Icon className="h-5 w-5" />
-                      </div>
-                      <h3 className="mt-4 text-base font-semibold text-[var(--bg-ink)]">{f.title}</h3>
-                      <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">{f.desc}</p>
-                    </div>
+                    <Card key={f.title} padding={6} variant="muted">
+                      <VStack gap={3}>
+                        <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#0B1F3A] text-amber-400">
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        <Heading level={3}>{f.title}</Heading>
+                        <Text size="sm" color="secondary" as="p">{f.desc}</Text>
+                      </VStack>
+                    </Card>
                   );
                 })}
               </div>
             </div>
           </div>
-        </section>
+        </Section>
 
         {/* Toppers & Gallery */}
-        <section id="gallery" className="mx-auto max-w-7xl px-6 py-20 lg:px-8">
-          <div className="max-w-2xl">
-            <p className="text-sm font-medium text-[var(--accent)]">Academic outcomes</p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--bg-ink)]">Toppers &amp; campus highlights</h2>
-          </div>
+        <Section id="gallery" variant="muted" paddingBlock={10} paddingInline={6} dividers={["bottom"]}>
+          <div className="mx-auto max-w-7xl py-6">
+            <VStack gap={2}>
+              <Text size="sm" weight="medium" color="accent">Academic outcomes</Text>
+              <Heading level={2} type="display-2" weight="semibold">
+                Toppers &amp; campus highlights
+              </Heading>
+            </VStack>
 
-          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {site && site.gallery.length > 0 ? (
-              site.gallery.map((g) => (
-                <div key={g.id} className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                  {g.image_url.startsWith("http") ? (
-                    <img src={g.image_url} alt={g.title} className="h-48 w-full object-cover" loading="lazy" />
-                  ) : null}
-                  <div className="p-5">
-                    <span className="inline-block rounded-md bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--bg-ink)]">
-                      {g.category}
-                    </span>
-                    <h3 className="mt-2 text-base font-semibold text-[var(--text-primary)]">{g.title}</h3>
-                    {g.caption ? <p className="mt-1 text-sm text-[var(--text-secondary)]">{g.caption}</p> : null}
-                  </div>
-                </div>
-              ))
-            ) : (
-              [
-                { title: "Board & school toppers", tag: "Toppers", desc: "Consistent 95%+ scores in Class 10 & 12 board and school examinations." },
-                { title: "Focused doubt clinics", tag: "Mentorship", desc: "One-on-one concept revision before every unit and final exam." },
-                { title: "Structured classroom environment", tag: "Campus", desc: "Disciplined, motivating batches with regular parent-teacher meetings." },
-              ].map((item) => (
-                <div key={item.title} className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-                  <Award className="h-6 w-6 text-[var(--accent)]" />
-                  <span className="mt-3 inline-block rounded-md bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--bg-ink)]">
-                    {item.tag}
-                  </span>
-                  <h3 className="mt-2 text-lg font-semibold text-[var(--text-primary)]">{item.title}</h3>
-                  <p className="mt-1.5 text-sm text-[var(--text-secondary)]">{item.desc}</p>
-                </div>
-              ))
-            )}
+            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {site && site.gallery.length > 0 ? (
+                site.gallery.map((g) => (
+                  <Card key={g.id} padding={5}>
+                    <VStack gap={3}>
+                      {g.image_url.startsWith("http") ? (
+                        <img src={g.image_url} alt={g.title} className="h-48 w-full rounded-lg object-cover" loading="lazy" />
+                      ) : null}
+                      <div>
+                        <Badge label={g.category} variant="orange" />
+                      </div>
+                      <Heading level={3}>{g.title}</Heading>
+                      {g.caption ? <Text size="sm" color="secondary">{g.caption}</Text> : null}
+                    </VStack>
+                  </Card>
+                ))
+              ) : (
+                [
+                  { title: "Board & school toppers", tag: "Toppers", desc: "Consistent 95%+ scores in Class 10 & 12 board and school examinations." },
+                  { title: "Focused doubt clinics", tag: "Mentorship", desc: "One-on-one concept revision before every unit and final exam." },
+                  { title: "Structured classroom environment", tag: "Campus", desc: "Disciplined, motivating batches with regular parent-teacher meetings." },
+                ].map((item) => (
+                  <Card key={item.title} padding={6}>
+                    <VStack gap={3}>
+                      <Award className="h-6 w-6 text-amber-600" />
+                      <div>
+                        <Badge label={item.tag} variant="neutral" />
+                      </div>
+                      <Heading level={3}>{item.title}</Heading>
+                      <Text size="sm" color="secondary">{item.desc}</Text>
+                    </VStack>
+                  </Card>
+                ))
+              )}
+            </div>
           </div>
-        </section>
+        </Section>
 
         {/* Notices & Upcoming Events */}
-        <section id="notices" className="bg-[var(--bg-surface)] border-y border-[var(--border-hairline)] py-20">
-          <div className="mx-auto grid max-w-7xl gap-8 px-6 lg:grid-cols-2 lg:px-8">
-            <div>
-              <h2 className="text-2xl font-semibold text-[var(--text-primary)] flex items-center gap-2.5">
-                <Bell className="h-5 w-5 text-[var(--accent)]" />
-                <span>Latest notice board</span>
-              </h2>
-              <div className="mt-5 space-y-3">
+        <Section id="notices" variant="section" paddingBlock={10} paddingInline={6} dividers={["bottom"]}>
+          <div className="mx-auto grid max-w-7xl gap-8 py-6 lg:grid-cols-2">
+            <VStack gap={4}>
+              <HStack gap={2}>
+                <Bell className="h-5 w-5 text-amber-600" />
+                <Heading level={2}>Latest notice board</Heading>
+              </HStack>
+              <VStack gap={3}>
                 {site && site.announcements.length > 0 ? (
                   site.announcements.map((a) => (
-                    <div key={a.id} className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-paper)] p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-semibold text-[var(--text-primary)]">{a.title}</h3>
-                        <span className="rounded-md bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--bg-ink)]">
-                          {a.priority}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-sm text-[var(--text-secondary)]">{a.body}</p>
-                    </div>
+                    <Card key={a.id} padding={4} variant="muted">
+                      <VStack gap={2}>
+                        <HStack hAlign="between">
+                          <Heading level={3}>{a.title}</Heading>
+                          <Badge label={a.priority} variant="info" />
+                        </HStack>
+                        <Text size="sm" color="secondary">{a.body}</Text>
+                      </VStack>
+                    </Card>
                   ))
                 ) : (
-                  <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-paper)] p-5 text-sm text-[var(--text-secondary)]">
-                    New batch registrations for Session 2026–27 are now open. Submit an enquiry below to apply for admission.
-                  </div>
+                  <Card padding={5} variant="muted">
+                    <Text size="sm" color="secondary">
+                      New batch registrations for Session 2026–27 are now open. Submit an enquiry below to apply for admission.
+                    </Text>
+                  </Card>
                 )}
-              </div>
-            </div>
+              </VStack>
+            </VStack>
 
-            <div>
-              <h2 className="text-2xl font-semibold text-[var(--text-primary)] flex items-center gap-2.5">
-                <CalendarDays className="h-5 w-5 text-[var(--accent)]" />
-                <span>Upcoming academic events</span>
-              </h2>
-              <div className="mt-5 space-y-3">
+            <VStack gap={4}>
+              <HStack gap={2}>
+                <CalendarDays className="h-5 w-5 text-amber-600" />
+                <Heading level={2}>Upcoming academic events</Heading>
+              </HStack>
+              <VStack gap={3}>
                 {site && site.events.length > 0 ? (
                   site.events.map((ev) => (
-                    <div key={ev.id} className="flex items-center justify-between gap-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-paper)] p-4">
-                      <div>
-                        <span className="text-xs font-medium text-[var(--accent)]">{ev.event_type.replace("_", " ")}</span>
-                        <h3 className="font-semibold text-[var(--text-primary)]">{ev.title}</h3>
-                        {ev.description ? <p className="text-xs text-[var(--text-secondary)] mt-0.5">{ev.description}</p> : null}
-                      </div>
-                      <div className="flex items-center gap-1.5 rounded-lg bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] border border-[var(--border-hairline)] tabular-nums shrink-0">
-                        <Clock className="h-3.5 w-3.5 text-[var(--accent)]" />
-                        <span>{ev.event_date}</span>
-                      </div>
-                    </div>
+                    <Card key={ev.id} padding={4} variant="muted">
+                      <HStack hAlign="between">
+                        <VStack gap={1}>
+                          <Text size="xsm" weight="medium" color="accent">{ev.event_type.replace("_", " ")}</Text>
+                          <Heading level={3}>{ev.title}</Heading>
+                          {ev.description ? <Text size="xsm" color="secondary">{ev.description}</Text> : null}
+                        </VStack>
+                        <Badge
+                          label={ev.event_date}
+                          variant="neutral"
+                          icon={<Clock className="h-3.5 w-3.5" />}
+                        />
+                      </HStack>
+                    </Card>
                   ))
                 ) : (
-                  <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-paper)] p-5 text-sm text-[var(--text-secondary)]">
-                    Academic calendar events, holidays, and PTM dates published by Admin appear here automatically.
-                  </div>
+                  <Card padding={5} variant="muted">
+                    <Text size="sm" color="secondary">
+                      Academic calendar events, holidays, and PTM dates published by Admin appear here automatically.
+                    </Text>
+                  </Card>
                 )}
-              </div>
-            </div>
+              </VStack>
+            </VStack>
           </div>
-        </section>
+        </Section>
 
-        {/* Student & Parent Reviews */}
-        <section id="reviews" className="overflow-hidden bg-[var(--bg-subtle)] border-b border-[var(--border-hairline)] py-20">
-          <div className="mx-auto max-w-7xl px-6 lg:px-8 mb-8">
-            <p className="text-sm font-medium text-[var(--accent)]">Testimonials</p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
-              From students and parents (Class 1 to 12)
-            </h2>
+        {/* Testimonials */}
+        <Section id="reviews" variant="muted" paddingBlock={10} paddingInline={0} dividers={["bottom"]}>
+          <div className="mx-auto max-w-7xl px-6 mb-8">
+            <VStack gap={2}>
+              <Text size="sm" weight="medium" color="accent">Testimonials</Text>
+              <Heading level={2} type="display-2" weight="semibold">
+                From students and parents (Class 1 to 12)
+              </Heading>
+            </VStack>
           </div>
 
           <div className="relative w-full overflow-hidden">
             <div className="animate-marquee-ltr gap-5 px-4">
               {[...REVIEWS, ...REVIEWS].map((rev, idx) => (
-                <div
-                  key={`${rev.name}-${idx}`}
-                  className="w-[320px] shrink-0 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
-                >
-                  <div className="flex items-center gap-1 text-[var(--accent-warm)] mb-3" aria-label="5 out of 5 stars">
-                    {[0, 1, 2, 3, 4].map((s) => (
-                      <Star key={s} className="h-4 w-4 fill-[var(--accent-warm)]" />
-                    ))}
-                  </div>
-                  <p className="text-sm leading-relaxed text-[var(--text-secondary)]">"{rev.quote}"</p>
-                  <div className="mt-4 pt-3 border-t border-[var(--border-hairline)]">
-                    <div className="text-sm font-semibold text-[var(--bg-ink)]">{rev.name}</div>
-                    <div className="text-xs font-medium text-[var(--accent)]">{rev.role}</div>
-                  </div>
+                <div key={`${rev.name}-${idx}`} className="w-[320px] shrink-0">
+                  <Card padding={6}>
+                    <VStack gap={3}>
+                      <div className="flex items-center gap-1 text-amber-500" aria-label="5 out of 5 stars">
+                        {[0, 1, 2, 3, 4].map((s) => (
+                          <Star key={s} className="h-4 w-4 fill-amber-500" />
+                        ))}
+                      </div>
+                      <Text size="sm" color="secondary" as="p">"{rev.quote}"</Text>
+                      <Divider />
+                      <VStack gap={0.5}>
+                        <Text size="sm" weight="semibold">{rev.name}</Text>
+                        <Text size="xsm" color="accent">{rev.role}</Text>
+                      </VStack>
+                    </VStack>
+                  </Card>
                 </div>
               ))}
             </div>
           </div>
-        </section>
+        </Section>
 
         {/* Online Admission Enquiry Form */}
-        <section id="enquiry" className="mx-auto max-w-4xl px-6 py-20 lg:px-8">
-          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-10">
-            <div className="text-center max-w-xl mx-auto">
-              <p className="text-sm font-medium text-[var(--accent)]">Online admissions</p>
-              <h2 className="mt-2 text-3xl font-semibold text-[var(--bg-ink)]">Apply for admission</h2>
-              <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                Your enquiry goes directly to the Ashwin Coaching Center Admin team for immediate follow-up.
-              </p>
-            </div>
+        <Section id="enquiry" variant="section" paddingBlock={10} paddingInline={6}>
+          <div className="mx-auto max-w-3xl py-6">
+            <Card padding={8} elevation="low">
+              <VStack gap={6}>
+                <VStack gap={2} hAlign="center">
+                  <Text size="sm" weight="medium" color="accent">Online admissions</Text>
+                  <Heading level={2} type="display-2" weight="semibold">Apply for admission</Heading>
+                  <Text size="sm" color="secondary">
+                    Your enquiry goes directly to the Ashwin Coaching Center Admin team for immediate follow-up.
+                  </Text>
+                </VStack>
 
-            <form onSubmit={handleEnquirySubmit} className="mt-8 grid gap-5 sm:grid-cols-2">
-              {submitMsg ? (
-                <div className="sm:col-span-2 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800">
-                  {submitMsg}
-                </div>
-              ) : null}
-              {submitErr ? (
-                <div className="sm:col-span-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">
-                  {submitErr}
-                </div>
-              ) : null}
+                <form onSubmit={handleEnquirySubmit}>
+                  <VStack gap={5}>
+                    {submitMsg ? <Banner status="success" title={submitMsg} /> : null}
+                    {submitErr ? <Banner status="error" title={submitErr} /> : null}
 
-              <div>
-                <label htmlFor="stName" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-                  Student full name *
-                </label>
-                <input
-                  id="stName"
-                  type="text"
-                  required
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  placeholder="Aarav Sharma"
-                  className="w-full min-h-[46px] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper)] px-4 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:bg-white focus:outline-none"
-                />
-              </div>
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <TextInput
+                        label="Student full name"
+                        value={studentName}
+                        onChange={setStudentName}
+                        isRequired
+                        placeholder="Aarav Sharma"
+                      />
+                      <TextInput
+                        label="Mobile number (10 digits)"
+                        type="tel"
+                        value={phone}
+                        onChange={(v) => setPhone(v.replace(/\D/g, "").slice(0, 10))}
+                        isRequired
+                        placeholder="9876543210"
+                      />
+                      <Selector
+                        label="Class / target course"
+                        value={targetGrade}
+                        onChange={(val) => setTargetGrade(val ?? "Class 10")}
+                        options={GRADE_OPTIONS}
+                      />
+                      <TextInput
+                        label="Email address"
+                        type="email"
+                        value={email}
+                        onChange={setEmail}
+                        isOptional
+                        placeholder="name@example.com"
+                      />
+                    </div>
 
-              <div>
-                <label htmlFor="stPhone" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-                  Mobile number (10 digits) *
-                </label>
-                <input
-                  id="stPhone"
-                  type="tel"
-                  required
-                  maxLength={10}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                  placeholder="9876543210"
-                  className="w-full min-h-[46px] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper)] px-4 text-sm text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:bg-white focus:outline-none"
-                />
-              </div>
+                    <TextInput
+                      label="Current school name"
+                      value={schoolName}
+                      onChange={setSchoolName}
+                      isOptional
+                      placeholder="Delhi Public School"
+                    />
 
-              <div>
-                <label htmlFor="stGrade" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-                  Class / target course *
-                </label>
-                <select
-                  id="stGrade"
-                  value={targetGrade}
-                  onChange={(e) => setTargetGrade(e.target.value)}
-                  className="w-full min-h-[46px] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper)] px-4 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:bg-white focus:outline-none cursor-pointer"
-                >
-                  {[
-                    "Class 1",
-                    "Class 2",
-                    "Class 3",
-                    "Class 4",
-                    "Class 5",
-                    "Class 6",
-                    "Class 7",
-                    "Class 8",
-                    "Class 9",
-                    "Class 10",
-                    "Class 11",
-                    "Class 12",
-                  ].map((g) => (
-                    <option key={g} value={g}>{g}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="stEmail" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-                  Email address (optional)
-                </label>
-                <input
-                  id="stEmail"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  className="w-full min-h-[46px] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper)] px-4 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label htmlFor="stSchool" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-                  Current school name (optional)
-                </label>
-                <input
-                  id="stSchool"
-                  type="text"
-                  value={schoolName}
-                  onChange={(e) => setSchoolName(e.target.value)}
-                  placeholder="Delhi Public School"
-                  className="w-full min-h-[46px] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper)] px-4 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="min-h-[48px] w-full rounded-lg bg-[var(--bg-ink)] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--bg-ink-elevated)] disabled:opacity-60 cursor-pointer"
-                >
-                  {submitting ? "Submitting Enquiry..." : "Submit Admission Enquiry"}
-                </button>
-              </div>
-            </form>
+                    <Button
+                      type="submit"
+                      label={submitting ? "Submitting Enquiry..." : "Submit Admission Enquiry"}
+                      variant="primary"
+                      size="lg"
+                      width="100%"
+                      isLoading={submitting}
+                    />
+                  </VStack>
+                </form>
+              </VStack>
+            </Card>
           </div>
-        </section>
+        </Section>
       </main>
 
       {/* Footer */}
-      <footer id="contact" className="bg-[var(--bg-ink)] text-[var(--text-on-ink-muted)] py-12 border-t border-[var(--border-ink-hairline)]">
+      <footer id="contact" className="bg-[#0B1F3A] text-slate-300 py-12 border-t border-white/10">
         <div className="mx-auto grid max-w-7xl gap-8 px-6 md:grid-cols-3 lg:px-8">
-          <div>
-            <div className="flex items-center gap-3">
+          <VStack gap={3}>
+            <HStack gap={3}>
               <img src="/logo.jpg" alt="Ashwin Coaching Center" className="h-10 w-10 rounded-lg bg-white p-0.5 object-contain" />
               <span className="text-lg font-semibold text-white">{inst.name}</span>
-            </div>
-            <p className="mt-3 text-sm text-[var(--text-on-ink-muted)]">
+            </HStack>
+            <p className="text-sm text-slate-300">
               Learn, practice, and excel — a coaching institute empowering Class 1 to 12 students to master every concept with personal mentorship.
             </p>
-          </div>
+          </VStack>
 
-          <div className="space-y-2.5 text-sm">
+          <VStack gap={2}>
             <h3 className="font-semibold text-white text-sm">Contact information</h3>
-            <p className="flex items-center gap-2"><Phone className="h-4 w-4 text-[var(--accent-warm)]" /> {inst.support_phone}</p>
-            <p className="flex items-center gap-2"><Mail className="h-4 w-4 text-[var(--accent-warm)]" /> {inst.email || "admissions@ashwincoaching.in"}</p>
-            <p className="flex items-center gap-2"><MapPin className="h-4 w-4 text-[var(--accent-warm)]" /> {inst.address}</p>
-          </div>
+            <p className="flex items-center gap-2 text-sm"><Phone className="h-4 w-4 text-amber-400" /> {inst.support_phone}</p>
+            <p className="flex items-center gap-2 text-sm"><Mail className="h-4 w-4 text-amber-400" /> {inst.email || "admissions@ashwincoaching.in"}</p>
+            <p className="flex items-center gap-2 text-sm"><MapPin className="h-4 w-4 text-amber-400" /> {inst.address}</p>
+          </VStack>
 
-          <div className="space-y-2 text-sm">
+          <VStack gap={2}>
             <h3 className="font-semibold text-white text-sm">Quick links</h3>
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 text-sm">
               <a href="#courses" className="hover:text-white transition-colors">Courses &amp; Batches</a>
               <a href="#gallery" className="hover:text-white transition-colors">Toppers &amp; Gallery</a>
               <a href="#notices" className="hover:text-white transition-colors">Notices &amp; Calendar</a>
               <a href="#enquiry" className="hover:text-white transition-colors">Admission Enquiry</a>
               <a
-                href="https://expo.dev/accounts/praveen_kumar_89/projects/ashwin-coaching-staff/builds/fa05556f-7a47-4f66-aca3-1f130a746128"
+                href={STAFF_APP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-[var(--accent-warm)] font-medium hover:text-amber-300 transition-colors"
+                className="inline-flex items-center gap-1.5 text-amber-300 font-medium hover:text-amber-200 transition-colors"
               >
                 <span>Download Staff App</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </a>
             </div>
-          </div>
+          </VStack>
         </div>
-        <div className="mx-auto mt-10 max-w-7xl border-t border-[var(--border-ink-hairline)] px-6 pt-6 text-center text-xs text-[var(--text-on-ink-muted)] lg:px-8">
+        <div className="mx-auto mt-10 max-w-7xl border-t border-white/10 px-6 pt-6 text-center text-xs text-slate-400 lg:px-8">
           © {new Date().getFullYear()} {inst.name}. All rights reserved.
         </div>
       </footer>
-    </div>
+    </VStack>
   );
 }

@@ -1,51 +1,13 @@
-/* Hallmark · built: the project · redesign: full · theme: scholar-paper */
 @import "tailwindcss";
 
-:root {
-  --bg-paper: #faf8f4;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f3efe7;
-  --bg-ink: #0b1f3a;
-  --bg-ink-elevated: #11294a;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --text-on-ink: #f8fafc;
-  --text-on-ink-muted: #cbd5e1;
-  --accent: #b45309;
-  --accent-hover: #92400e;
-  --accent-warm: #f59e0b;
-  --accent-soft: #fef3c7;
-  --border-hairline: rgba(15, 23, 42, 0.09);
-  --border-ink-hairline: rgba(248, 250, 252, 0.14);
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
-  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+:where(html:not([data-theme])) {
+  color-scheme: light;
 }
 
 @layer base {
   html,
   body {
     overflow-x: clip;
-    font-family: var(--font-sans);
-    background-color: var(--bg-paper);
-    color: var(--text-primary);
-  }
-
-  h1,
-  h2,
-  h3,
-  h4 {
-    font-family: var(--font-display);
-    overflow-wrap: break-word;
-    min-width: 0;
-  }
-
-  a:focus-visible,
-  button:focus-visible,
-  input:focus-visible,
-  select:focus-visible {
-    outline: 2px solid var(--accent-warm);
-    outline-offset: 2px;
   }
 
   @media (prefers-reduced-motion: reduce) {
