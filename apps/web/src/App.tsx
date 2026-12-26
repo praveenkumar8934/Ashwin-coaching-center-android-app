@@ -287,7 +287,7 @@ export default function App() {
                 <iframe
                   src="/hairline-concept-ladder.html?theme=dark"
                   title="Concept Ladder — Class 1 to 12 progression"
-                  className="h-[440px] w-full border-0 block"
+                  className="h-[510px] w-full border-0 block"
                 />
               </div>
 
