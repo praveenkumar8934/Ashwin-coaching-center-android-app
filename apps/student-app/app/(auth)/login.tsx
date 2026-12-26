@@ -131,7 +131,7 @@ export default function StudentAppLoginScreen() {
     setError(null);
     setLoading(true);
     try {
-      const redirectUri = makeRedirectUri({ path: "auth" });
+      const redirectUri = makeRedirectUri({ scheme: "ashwinstudent", path: "auth" });
       const startUrl = `${API_BASE_URL.replace(/\/+$/, "")}/api/v1/auth/neon-google/start?app_redirect=${encodeURIComponent(redirectUri)}`;
       const result = await WebBrowser.openAuthSessionAsync(startUrl, redirectUri);
       if (result.type !== "success" || !result.url) {

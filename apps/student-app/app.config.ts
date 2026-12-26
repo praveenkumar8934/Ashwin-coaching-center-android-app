@@ -61,7 +61,7 @@ const config: ExpoConfig = {
     ],
   ],
   extra: {
-    apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "http://10.38.123.150:8000",
+    apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "https://ashwin-coaching-api.vercel.app",
     appEnv: process.env.EXPO_PUBLIC_APP_ENV ?? "development",
     appVariant: "student",
     eas: { projectId: STUDENT_EAS_PROJECT_ID },

@@ -12,7 +12,7 @@ import { useAuthStore } from "@/store/authStore";
 export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL ??
   (Constants.expoConfig?.extra?.apiUrl as string | undefined) ??
-  "http://10.38.123.150:8000";
+  "https://ashwin-coaching-api.vercel.app";
 
 export const api = createCoachingApiClient({
   baseUrl: API_BASE_URL,

@@ -18,7 +18,7 @@
       },
       "env": {
         "EXPO_PUBLIC_APP_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://ashwin-coaching-api.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://ashwin-coaching-api.vercel.app"
       }
     },
     "production": {
@@ -28,7 +28,7 @@
       },
       "env": {
         "EXPO_PUBLIC_APP_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://ashwin-coaching-api.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://ashwin-coaching-api.vercel.app"
       }
     }
   }
