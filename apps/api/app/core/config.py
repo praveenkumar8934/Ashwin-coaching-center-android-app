@@ -35,8 +35,18 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     openrouter_api_key: str = ""
 
+    r2_endpoint: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket_name: str = ""
+    r2_public_url: str = ""
+
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:8081"
     seed_dev_data: bool = True
+
+    @property
+    def r2_enabled(self) -> bool:
+        return bool(self.r2_endpoint and self.r2_access_key_id and self.r2_secret_access_key and self.r2_bucket_name)
 
     @property
     def cors_origins(self) -> list[str]:

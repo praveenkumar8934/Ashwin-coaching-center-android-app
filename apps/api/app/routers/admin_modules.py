@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -389,16 +389,37 @@ def attendance_shortage_report(
     ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
     db: Session = Depends(get_db),
 ):
-    students = db.scalars(select(Student).where(Student.status == "active")).all()
+    rows = db.execute(
+        select(
+            Student.id,
+            Student.full_name,
+            Student.admission_number,
+            Student.grade_name,
+            func.count(StudentAttendance.id).label("total"),
+            func.sum(case((StudentAttendance.status.in_(["present", "late", "excused"]), 1), else_=0)).label("present"),
+        )
+        .join(StudentAttendance, StudentAttendance.student_id == Student.id)
+        .where(Student.status == "active")
+        .group_by(Student.id, Student.full_name, Student.admission_number, Student.grade_name)
+    ).all()
     shortage = []
-    for st in students:
-        total = db.scalar(select(func.count(StudentAttendance.id)).where(StudentAttendance.student_id == st.id)) or 0
-        if total == 0:
+    for sid, full_name, adm_no, grade_name, total, present in rows:
+        if not total:
             continue
-        present = db.scalar(select(func.count(StudentAttendance.id)).where(StudentAttendance.student_id == st.id, StudentAttendance.status.in_(["present", "late", "excused"]))) or 0
-        pct = round((present / total) * 100, 1)
+        present_cnt = int(present or 0)
+        pct = round((present_cnt / total) * 100, 1)
         if pct < threshold:
-            shortage.append({"student_id": st.id, "full_name": st.full_name, "admission_number": st.admission_number, "grade_name": st.grade_name, "attendance_pct": pct, "present": int(present), "total": int(total)})
+            shortage.append(
+                {
+                    "student_id": sid,
+                    "full_name": full_name,
+                    "admission_number": adm_no,
+                    "grade_name": grade_name,
+                    "attendance_pct": pct,
+                    "present": present_cnt,
+                    "total": int(total),
+                }
+            )
     return ok(shortage, request)
 
 

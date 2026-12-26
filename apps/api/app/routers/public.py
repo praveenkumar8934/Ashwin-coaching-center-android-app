@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -39,7 +39,8 @@ class PublicEnquiryPayload(BaseModel):
 
 
 @router.get("/site-data")
-def get_public_site_data(request: Request, db: Session = Depends(get_db)):
+def get_public_site_data(request: Request, response: Response, db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "public, max-age=30, s-maxage=120, stale-while-revalidate=300"
     inst = db.get(InstituteProfile, 1)
     total_students = db.scalar(select(func.count(Student.id)).where(Student.status == "active")) or 0
     total_teachers = db.scalar(select(func.count(StaffProfile.id)).where(StaffProfile.is_teacher.is_(True), StaffProfile.status == "active")) or 0
