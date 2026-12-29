@@ -710,7 +710,7 @@ export default function App() {
               <a href="#notices" className="hover:text-white transition-colors">Notices &amp; Calendar</a>
               <a href="#enquiry" className="hover:text-white transition-colors">Admission Enquiry</a>
               <a
-                href="https://expo.dev/artifacts/eas/3JX1cMEeBAE6lGDe8BdsPCrQHz_YbMSxpPMYw3VLOwI.apk"
+                href="https://expo.dev/artifacts/eas/FgYT82iSHFHi9HTFyaap0AYp6LWnF4hb8sqTCeEGkG8.apk"
                 download="AshwinCoachingStaff.apk"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-[var(--accent-warm)] font-medium hover:text-amber-300 transition-colors"
