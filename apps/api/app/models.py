@@ -317,6 +317,9 @@ class Enquiry(Base):
     school_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     rejection_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    follow_up_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    lead_tag: Mapped[str | None] = mapped_column(String(20), nullable=True)  # hot | warm | cold
+    follow_up_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(24), default="new", nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -674,4 +677,29 @@ class PtmSlot(Base):
     booked_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     booked_student_id: Mapped[str | None] = mapped_column(ForeignKey("students.id", ondelete="SET NULL"), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)  # open | booked
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class Flashcard(Base):
+    __tablename__ = "flashcards"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    front_text: Mapped[str] = mapped_column(Text, nullable=False)
+    back_text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class InstituteReview(Base):
+    __tablename__ = "institute_reviews"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    author_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    author_role: Mapped[str] = mapped_column(String(24), default="student", nullable=False)  # student | parent
+    class_label: Mapped[str] = mapped_column(String(80), default="Student", nullable=False)
+    rating: Mapped[int] = mapped_column(SmallInteger, default=5, nullable=False)
+    comment: Mapped[str] = mapped_column(Text, nullable=False)
+    is_published: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

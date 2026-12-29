@@ -5,7 +5,7 @@ import io
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session
@@ -33,6 +33,7 @@ from app.models import (
     Notification,
     Payment,
     PtmSlot,
+    QuizAttempt,
     ReferralCoupon,
     Role,
     StaffProfile,
@@ -40,6 +41,7 @@ from app.models import (
     StudentAttendance,
     StudentGuardian,
     TeacherAttendance,
+    TimetableSlot,
     User,
     UserRole,
 )
@@ -945,7 +947,7 @@ def list_ptm_slots(
     )
 
 
-@router.post("/admin/ptm/slots", status_code=201)
+@router.post("/ptm/slots", status_code=201)
 def create_ptm_slot(
     payload: PtmSlotCreatePayload,
     request: Request,
@@ -1057,3 +1059,185 @@ def export_full_backup(
         },
         request,
     )
+
+
+class InstallmentPlanPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    student_id: str
+    total_amount_paise: int = Field(ge=100)
+    num_installments: int = Field(ge=2, le=6)
+    first_due_date: date
+    title_prefix: str = Field(default="Tuition Installment", min_length=2, max_length=60)
+
+
+class SubstituteTeacherPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    substitute_teacher_name: str = Field(min_length=2, max_length=150)
+    note: str = Field(default="", max_length=300)
+
+
+class EnquiryFollowupPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    follow_up_date: date | None = None
+    lead_tag: Literal["hot", "warm", "cold"] = "warm"
+    follow_up_notes: str = Field(default="", max_length=500)
+
+
+@router.post("/fees/create-installments", status_code=201)
+def create_fee_installments(
+    payload: InstallmentPlanPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
+    db: Session = Depends(get_db),
+):
+    from datetime import timedelta
+
+    st = db.get(Student, payload.student_id)
+    if not st:
+        raise AppError(404, "STUDENT_NOT_FOUND", "Student not found.")
+
+    per_inst = payload.total_amount_paise // payload.num_installments
+    rem = payload.total_amount_paise - (per_inst * payload.num_installments)
+    created_ids = []
+    for idx in range(payload.num_installments):
+        amt = per_inst + (rem if idx == 0 else 0)
+        due = payload.first_due_date + timedelta(days=30 * idx)
+        inv = FeeInvoice(
+            invoice_number=f"INST-{new_uuid7()[:8].upper()}",
+            student_id=st.id,
+            period_label=f"{payload.title_prefix.strip()} ({idx + 1}/{payload.num_installments})",
+            due_date=due,
+            subtotal_paise=amt,
+            discount_paise=0,
+            late_fee_paise=0,
+            total_paise=amt,
+            paid_paise=0,
+            balance_paise=amt,
+            status="issued",
+        )
+        db.add(inv)
+        db.flush()
+        created_ids.append(inv.id)
+    write_audit(db, action="fees.installments_created", entity_type="student", entity_id=st.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
+    db.commit()
+    return ok({"invoices_created": len(created_ids), "invoice_ids": created_ids}, request)
+
+
+@router.get("/announcements/{announcement_id}/reads")
+def get_announcement_reads(
+    announcement_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        select(Notification, User)
+        .join(User, User.id == Notification.user_id)
+        .where(Notification.entity_id == announcement_id, Notification.entity_type == "announcement")
+    ).all()
+    total_sent = len(rows)
+    readers = [{"name": u.full_name, "read_at": n.read_at.isoformat()} for n, u in rows if n.read_at is not None]
+    return ok(
+        {
+            "announcement_id": announcement_id,
+            "total_sent": total_sent,
+            "read_count": len(readers),
+            "unread_count": total_sent - len(readers),
+            "readers": readers[:25],
+        },
+        request,
+    )
+
+
+@router.post("/timetable/{slot_id}/substitute")
+def assign_substitute_teacher(
+    slot_id: str,
+    payload: SubstituteTeacherPayload,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    from app.services.notifications import dispatch_notifications, resolve_audience_users
+
+    slot = db.get(TimetableSlot, slot_id)
+    if not slot:
+        raise AppError(404, "SLOT_NOT_FOUND", "Timetable slot not found.")
+
+    recipients = resolve_audience_users(db, "batches", batch_ids=[slot.batch_id])
+    msg = f"{slot.subject_name} ({slot.start_time.strftime('%H:%M')}) will be taken by substitute teacher {payload.substitute_teacher_name.strip()}."
+    if payload.note.strip():
+        msg = f"{msg} Note: {payload.note.strip()}"
+    created = dispatch_notifications(
+        db,
+        title=f"Substitute Teacher: {slot.subject_name}",
+        body=msg,
+        category="timetable",
+        severity="info",
+        recipients=recipients,
+        sender_id=ctx.user.id,
+        sender_name=ctx.user.full_name,
+        sender_role=ctx.role_code,
+        batch_id=slot.batch_id,
+        entity_type="timetable",
+        entity_id=slot.id,
+        background_tasks=background_tasks,
+    )
+    db.commit()
+    return ok({"notified_count": len(created), "substitute_teacher": payload.substitute_teacher_name.strip()}, request)
+
+
+@router.patch("/enquiries/{enquiry_id}/followup")
+def update_enquiry_followup(
+    enquiry_id: str,
+    payload: EnquiryFollowupPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "receptionist")),
+    db: Session = Depends(get_db),
+):
+    enq = db.get(Enquiry, enquiry_id)
+    if not enq:
+        raise AppError(404, "ENQUIRY_NOT_FOUND", "Enquiry not found.")
+    enq.follow_up_date = payload.follow_up_date
+    enq.lead_tag = payload.lead_tag
+    enq.follow_up_notes = payload.follow_up_notes.strip() or None
+    db.commit()
+    return ok({"id": enq.id, "lead_tag": enq.lead_tag, "follow_up_date": enq.follow_up_date.isoformat() if enq.follow_up_date else None}, request)
+
+
+@router.get("/star-students")
+def get_star_students(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher", "student", "parent")),
+    db: Session = Depends(get_db),
+):
+    students = db.scalars(select(Student).where(Student.status == "active").limit(60)).all()
+    scored = []
+    for st in students:
+        total_att = db.scalar(select(func.count(StudentAttendance.id)).where(StudentAttendance.student_id == st.id)) or 0
+        present_att = (
+            db.scalar(
+                select(func.count(StudentAttendance.id)).where(
+                    StudentAttendance.student_id == st.id,
+                    StudentAttendance.status.in_(["present", "late"]),
+                )
+            )
+            or 0
+        )
+        att_pct = (present_att / total_att) * 100 if total_att > 0 else 80.0
+        hw_done = db.scalar(select(func.count(HomeworkSubmission.id)).where(HomeworkSubmission.student_id == st.id)) or 0
+        quiz_avg = db.scalar(select(func.avg(QuizAttempt.score * 100.0 / func.nullif(QuizAttempt.total_questions, 0))).where(QuizAttempt.student_id == st.id)) or 0
+        points = round(att_pct * 0.5 + float(hw_done) * 10 + float(quiz_avg) * 0.4, 1)
+        batch = db.get(Batch, st.batch_id) if st.batch_id else None
+        scored.append(
+            {
+                "student_id": st.id,
+                "full_name": st.full_name,
+                "admission_number": st.admission_number,
+                "batch_name": batch.name if batch else st.grade_name,
+                "points": points,
+                "attendance_pct": round(att_pct, 1),
+            }
+        )
+    scored.sort(key=lambda x: x["points"], reverse=True)
+    return ok(scored[:5], request)

@@ -5,6 +5,7 @@ import type {
   AiAssistantMessage,
   AiAssistantReply,
   AnnouncementItem,
+  AnnouncementReadReceipt,
   ApiEnvelope,
   ApiErrorDetail,
   ApiErrorEnvelope,
@@ -24,6 +25,7 @@ import type {
   ExamMarkEntry,
   ExpenseItem,
   FeeInvoiceItem,
+  FlashcardItem,
   HomeworkSubmissionItem,
   LeaveRequestItem,
   ManagedDoubtItem,
@@ -35,6 +37,8 @@ import type {
   OnlineOrderResponse,
   ParentWeeklyReport,
   SendNotificationPayload,
+  StarStudentItem,
+  StudentReportCard,
   TeacherRequestItem,
   OtpRequestResponse,
   ParentDashboardData,
@@ -808,13 +812,28 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       unwrap<StudentSyllabusSubject[]>(client.get(`/api/v1/syllabus/student/${studentId}`)),
     getStudentAchievements: (studentId: string) =>
       unwrap<StudentAchievements>(client.get(`/api/v1/student/achievements/${studentId}`)),
-    listPtmSlots: () => unwrap<PtmSlotItem[]>(client.get("/api/v1/ptm/slots")),
+    listPtmSlots: () => unwrap<PtmSlotItem[]>(client.get("/api/v1/admin/ptm/slots")),
     createPtmSlot: (payload: { title: string; ptm_date: string; time_slot: string; teacher_name: string }) =>
       unwrap<{ id: string }>(client.post("/api/v1/admin/ptm/slots", payload)),
     bookPtmSlot: (slotId: string, studentId: string) =>
-      unwrap<{ id: string; status: string }>(client.post(`/api/v1/ptm/slots/${slotId}/book`, { student_id: studentId })),
+      unwrap<{ id: string; status: string }>(client.post(`/api/v1/admin/ptm/slots/${slotId}/book`, { student_id: studentId })),
     getTeacherPayroll: () => unwrap<TeacherPayrollItem[]>(client.get("/api/v1/admin/teacher-payroll")),
     exportFullBackup: () => unwrap<Record<string, unknown>>(client.get("/api/v1/admin/backup/export")),
+    listFlashcards: (studentId: string) => unwrap<FlashcardItem[]>(client.get(`/api/v1/flashcards/student/${studentId}`)),
+    createFlashcard: (payload: { batch_id: string; subject_name: string; front_text: string; back_text: string }) =>
+      unwrap<{ id: string }>(client.post("/api/v1/flashcards", payload)),
+    getReportCard: (studentId: string) => unwrap<StudentReportCard>(client.get(`/api/v1/student/report-card/${studentId}`)),
+    submitReview: (payload: { rating: number; comment: string; class_label?: string }) =>
+      unwrap<{ id: string; name: string; rating: number; quote: string; published: boolean }>(client.post("/api/v1/reviews", payload)),
+    createInstallments: (payload: { student_id: string; total_amount_paise: number; num_installments: number; first_due_date: string; title_prefix?: string }) =>
+      unwrap<{ invoices_created: number; invoice_ids: string[] }>(client.post("/api/v1/admin/fees/create-installments", payload)),
+    getAnnouncementReads: (announcementId: string) =>
+      unwrap<AnnouncementReadReceipt>(client.get(`/api/v1/admin/announcements/${announcementId}/reads`)),
+    assignSubstitute: (slotId: string, payload: { substitute_teacher_name: string; note?: string }) =>
+      unwrap<{ notified_count: number; substitute_teacher: string }>(client.post(`/api/v1/admin/timetable/${slotId}/substitute`, payload)),
+    updateEnquiryFollowup: (enquiryId: string, payload: { follow_up_date?: string | null; lead_tag: "hot" | "warm" | "cold"; follow_up_notes?: string }) =>
+      unwrap<{ id: string; lead_tag: string }>(client.patch(`/api/v1/admin/enquiries/${enquiryId}/followup`, payload)),
+    getStarStudents: () => unwrap<StarStudentItem[]>(client.get("/api/v1/admin/star-students")),
   };
 }
 

@@ -64,7 +64,9 @@ export default function StudentAcademicsScreen() {
           {[
             { label: "Homework & Submissions", icon: BookOpen, href: "/student-tools/homework" },
             { label: "Study Materials & Notes", icon: FileText, href: "/student-tools/materials" },
+            { label: "Formula Flashcards", icon: Sparkles, href: "/student-tools/flashcards" },
             { label: "Practice MCQ Quizzes", icon: Sparkles, href: "/student-tools/quizzes" },
+            { label: "Term Report Card", icon: Award, href: "/student-tools/report-card" },
             { label: "Ask a Doubt to Faculty", icon: HelpCircle, href: "/student-tools/doubts" },
           ].map((item, idx) => {
             const Icon = item.icon;

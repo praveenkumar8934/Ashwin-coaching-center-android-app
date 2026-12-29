@@ -72,14 +72,13 @@ const DEFAULT_COURSES = [
   { id: "c4", name: "Class 11 & 12 Senior Coaching", code: "CLS-11-12", grade_name: "Class 11 - 12", batch_type: "concept_coaching", teacher_name: "Subject Specialists" },
 ];
 
-const REVIEWS = [
-  { name: "Rohan Verma", role: "Class 10 Student", quote: "Daily practice sheets and weekly tests boosted my Maths and Science scores from 74% to 95%." },
-  { name: "Sunita Sharma", role: "Parent (Class 4)", quote: "Teachers give personal attention to every young child and keep parents updated on attendance every day." },
-  { name: "Ananya Gupta", role: "Class 12 Science", quote: "Concept clarity in Physics and Chemistry plus quick doubt support helped me top my pre-boards." },
-  { name: "Rajesh Mishra", role: "Parent (Class 8)", quote: "The mobile app makes it effortless to track homework, test marks, and fee receipts from home." },
-  { name: "Aarav Patel", role: "Class 10 Student", quote: "Small batch sizes ensure every single doubt is solved right in the classroom." },
-  { name: "Priya Nair", role: "Parent (Class 2 & 7)", quote: "Both my children study here from primary to middle school—disciplined, caring, and result-oriented." },
-];
+interface PublicReview {
+  id: string;
+  name: string;
+  role: string;
+  rating: number;
+  quote: string;
+}
 
 const APP_HIGHLIGHTS = [
   "Monthly attendance calendar with instant parent absence alerts",
@@ -92,6 +91,7 @@ const APP_HIGHLIGHTS = [
 
 export default function App() {
   const [site, setSite] = useState<PublicSiteData | null>(null);
+  const [reviews, setReviews] = useState<PublicReview[]>([]);
   const [mobileMenu, setMobileMenu] = useState(false);
 
   const [studentName, setStudentName] = useState("");
@@ -114,6 +114,15 @@ export default function App() {
       .catch(() => {
         // Fallback defaults render cleanly if offline
       });
+
+    fetch(`${API_URL}/api/v1/public/reviews`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success && Array.isArray(json.data)) {
+          setReviews(json.data);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleEnquirySubmit = async (e: React.FormEvent) => {
@@ -517,27 +526,35 @@ export default function App() {
             </h2>
           </div>
 
-          <div className="relative w-full overflow-hidden">
-            <div className="animate-marquee-ltr gap-5 px-4">
-              {[...REVIEWS, ...REVIEWS].map((rev, idx) => (
-                <div
-                  key={`${rev.name}-${idx}`}
-                  className="w-[320px] shrink-0 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
-                >
-                  <div className="flex items-center gap-1 text-[var(--accent-warm)] mb-3" aria-label="5 out of 5 stars">
-                    {[0, 1, 2, 3, 4].map((s) => (
-                      <Star key={s} className="h-4 w-4 fill-[var(--accent-warm)]" />
-                    ))}
-                  </div>
-                  <p className="text-sm leading-relaxed text-[var(--text-secondary)]">"{rev.quote}"</p>
-                  <div className="mt-4 pt-3 border-t border-[var(--border-hairline)]">
-                    <div className="text-sm font-semibold text-[var(--bg-ink)]">{rev.name}</div>
-                    <div className="text-xs font-medium text-[var(--accent)]">{rev.role}</div>
-                  </div>
-                </div>
-              ))}
+          {reviews.length === 0 ? (
+            <div className="mx-auto max-w-7xl px-6 lg:px-8">
+              <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-secondary)]">
+                Verified reviews submitted by students and parents from the Ashwin Coaching app appear here live.
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="relative w-full overflow-hidden">
+              <div className="animate-marquee-ltr gap-5 px-4">
+                {[...reviews, ...reviews].map((rev, idx) => (
+                  <div
+                    key={`${rev.id}-${idx}`}
+                    className="w-[320px] shrink-0 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
+                  >
+                    <div className="flex items-center gap-1 text-[var(--accent-warm)] mb-3" aria-label={`${rev.rating} out of 5 stars`}>
+                      {Array.from({ length: rev.rating || 5 }).map((_, s) => (
+                        <Star key={s} className="h-4 w-4 fill-[var(--accent-warm)]" />
+                      ))}
+                    </div>
+                    <p className="text-sm leading-relaxed text-[var(--text-secondary)]">"{rev.quote}"</p>
+                    <div className="mt-4 pt-3 border-t border-[var(--border-hairline)]">
+                      <div className="text-sm font-semibold text-[var(--bg-ink)]">{rev.name}</div>
+                      <div className="text-xs font-medium text-[var(--accent)]">{rev.role}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Online Admission Enquiry Form */}

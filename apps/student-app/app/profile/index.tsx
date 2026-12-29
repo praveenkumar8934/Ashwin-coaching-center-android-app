@@ -86,6 +86,19 @@ export default function StudentProfileScreen() {
   const [confirmPw, setConfirmPw] = useState("");
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [savingAvatar, setSavingAvatar] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+
+  const reviewMut = useMutation({
+    mutationFn: () => api.submitReview({ rating: reviewRating, comment: reviewComment.trim(), class_label: user?.profile_details?.grade_name ?? undefined }),
+    onSuccess: () => {
+      setReviewOpen(false);
+      setReviewComment("");
+      Alert.alert("Thank You!", "Your review is now live on the Ashwin Coaching Center website!");
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
 
   const { data: sessions } = useQuery({
     queryKey: ["sessions"],
@@ -327,6 +340,11 @@ export default function StudentProfileScreen() {
           <TouchableOpacity style={[styles.row, styles.rowBorder, { borderTopColor: palette.border }]} onPress={() => router.push("/(student)/leave")}>
             <CalendarDays size={18} color={palette.accent} />
             <Text style={[styles.rowLabel, { color: palette.textPrimary, flex: 1 }]}>Leave Requests</Text>
+            <ChevronRight size={18} color={palette.textMuted} />
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.row, styles.rowBorder, { borderTopColor: palette.border }]} onPress={() => setReviewOpen(true)}>
+            <Edit3 size={18} color={palette.primary} />
+            <Text style={[styles.rowLabel, { color: palette.textPrimary, flex: 1 }]}>Write a Coaching Review</Text>
             <ChevronRight size={18} color={palette.textMuted} />
           </TouchableOpacity>
         </View>
@@ -656,6 +674,62 @@ export default function StudentProfileScreen() {
               </Text>
             </ScrollView>
             <PrimaryButton title="Close" onPress={() => setPrivacyOpen(false)} />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Write a Review Modal */}
+      <Modal visible={reviewOpen} transparent animationType="slide" onRequestClose={() => setReviewOpen(false)}>
+        <View style={styles.backdrop}>
+          <View style={[styles.sheet, { backgroundColor: palette.surface }]}>
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, { color: palette.textPrimary }]}>Rate Ashwin Coaching</Text>
+              <TouchableOpacity onPress={() => setReviewOpen(false)}>
+                <X size={20} color={palette.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 12.5, color: palette.textSecondary }}>
+              Your review will be published live on the Ashwin Coaching Center website.
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8, marginVertical: 8 }}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <TouchableOpacity
+                  key={star}
+                  onPress={() => setReviewRating(star)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 10,
+                    borderRadius: 10,
+                    alignItems: "center",
+                    backgroundColor: reviewRating >= star ? palette.accentLight : palette.background,
+                    borderWidth: 1,
+                    borderColor: reviewRating >= star ? palette.accent : palette.border,
+                  }}
+                >
+                  <Text style={{ fontWeight: "800", color: reviewRating >= star ? "#92400E" : palette.textMuted }}>{star} ★</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              style={[styles.input, { height: 96, textAlignVertical: "top", paddingTop: 10, color: palette.textPrimary, borderColor: palette.border, backgroundColor: palette.background }]}
+              multiline
+              placeholder="Share your experience with classes, teachers, and app..."
+              placeholderTextColor={palette.textMuted}
+              value={reviewComment}
+              onChangeText={setReviewComment}
+            />
+            <PrimaryButton
+              title="Publish Review"
+              loading={reviewMut.isPending}
+              onPress={() => {
+                if (reviewComment.trim().length < 5) {
+                  Alert.alert("Too Short", "Please write at least 5 characters.");
+                  return;
+                }
+                reviewMut.mutate();
+              }}
+              style={{ marginTop: 10 }}
+            />
           </View>
         </View>
       </Modal>

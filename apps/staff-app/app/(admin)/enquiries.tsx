@@ -20,6 +20,21 @@ export default function EnquiriesScreen() {
   const [studentName, setStudentName] = useState("");
   const [phone, setPhone] = useState("");
   const [targetGrade, setTargetGrade] = useState("Class 9");
+  const [followId, setFollowId] = useState<string | null>(null);
+  const [leadTag, setLeadTag] = useState<"hot" | "warm" | "cold">("warm");
+  const [followDate, setFollowDate] = useState(new Date().toISOString().slice(0, 10));
+  const [followNotes, setFollowNotes] = useState("");
+
+  const followMut = useMutation({
+    mutationFn: () => api.updateEnquiryFollowup(followId!, { lead_tag: leadTag, follow_up_date: followDate.trim() || null, follow_up_notes: followNotes.trim() }),
+    onSuccess: () => {
+      setFollowId(null);
+      setFollowNotes("");
+      void qc.invalidateQueries({ queryKey: ["enquiries"] });
+      Alert.alert("Follow-Up Saved", "Lead tag & follow-up date updated.");
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({ queryKey: ["enquiries"], queryFn: () => api.listEnquiries() });
   const { data: teacherReqs, isLoading: trLoading, refetch: refetchTr } = useQuery({ queryKey: ["teacher-requests"], queryFn: () => api.listTeacherRequests() });
@@ -167,6 +182,12 @@ export default function EnquiriesScreen() {
                     </TouchableOpacity>
                   ) : null}
                   <TouchableOpacity
+                    style={[styles.convBtn, { backgroundColor: palette.surfaceAlt, borderWidth: 1, borderColor: palette.border }]}
+                    onPress={() => setFollowId(e.id)}
+                  >
+                    <Text style={[styles.convText, { color: palette.primary }]}>Follow-Up</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
                     style={[styles.convBtn, e.status === "pending_approval" && { backgroundColor: colors.success }]}
                     onPress={() => Alert.alert(e.status === "pending_approval" ? "Accept & Admit" : "Convert Enquiry", `Admit ${e.student_name} into Ashwin Coaching Center?`, [{ text: "Cancel", style: "cancel" }, { text: "Accept", onPress: () => convertMut.mutate(e.id) }])}
                   >
@@ -206,6 +227,30 @@ export default function EnquiriesScreen() {
             </Card>
           </ScrollView>
         </KeyboardAvoidingView>
+      </Modal>
+      <Modal visible={Boolean(followId)} transparent animationType="slide" onRequestClose={() => setFollowId(null)}>
+        <View style={styles.backdrop}>
+          <Card style={{ gap: 10 }}>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Enquiry Follow-Up</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {(["hot", "warm", "cold"] as const).map((tg) => (
+                <TouchableOpacity
+                  key={tg}
+                  onPress={() => setLeadTag(tg)}
+                  style={{ flex: 1, paddingVertical: 8, borderRadius: radii.md, alignItems: "center", backgroundColor: leadTag === tg ? palette.primary : palette.surfaceAlt }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: leadTag === tg ? colors.white : palette.textPrimary }}>{tg.toUpperCase()}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Follow-up date (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} value={followDate} onChangeText={setFollowDate} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Call notes..." placeholderTextColor={palette.textMuted} value={followNotes} onChangeText={setFollowNotes} />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <PrimaryButton title="Cancel" variant="outline" onPress={() => setFollowId(null)} style={{ flex: 1 }} />
+              <PrimaryButton title="Save" loading={followMut.isPending} onPress={() => followMut.mutate()} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        </View>
       </Modal>
     </SafeAreaView>
   );

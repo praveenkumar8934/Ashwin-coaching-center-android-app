@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Plus, Send, X } from "lucide-react-native";
+import { ArrowLeft, Eye, Plus, Send, X } from "lucide-react-native";
 import { formatDateIST } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
@@ -29,6 +29,21 @@ export default function AnnouncementsScreen() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [priority, setPriority] = useState<"normal" | "important" | "urgent">("important");
+  const [readSummary, setReadSummary] = useState<{ title: string; total: number; read: number; readers: string[] } | null>(null);
+
+  const checkReads = async (id: string, annTitle: string) => {
+    try {
+      const res = await api.getAnnouncementReads(id);
+      setReadSummary({
+        title: annTitle,
+        total: res.total_sent,
+        read: res.read_count,
+        readers: res.readers.map((r) => r.name),
+      });
+    } catch (e) {
+      Alert.alert("Error", (e as Error).message);
+    }
+  };
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["announcements"],
@@ -115,7 +130,16 @@ export default function AnnouncementsScreen() {
                 />
               </View>
               <Text style={[styles.body, { color: palette.textSecondary }]}>{a.body}</Text>
-              <Text style={[styles.date, { color: palette.textMuted }]}>{formatDateIST(a.published_at)}</Text>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <Text style={[styles.date, { color: palette.textMuted }]}>{formatDateIST(a.published_at)}</Text>
+                <TouchableOpacity
+                  onPress={() => { void checkReads(a.id, a.title); }}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full, backgroundColor: palette.surfaceAlt }}
+                >
+                  <Eye size={13} color={palette.secondary} />
+                  <Text style={{ fontSize: 11.5, fontWeight: "700", color: palette.secondary }}>Read Receipts</Text>
+                </TouchableOpacity>
+              </View>
             </Card>
           ))
         )}
@@ -171,6 +195,27 @@ export default function AnnouncementsScreen() {
             </Card>
           </ScrollView>
         </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal visible={Boolean(readSummary)} transparent animationType="fade" onRequestClose={() => setReadSummary(null)}>
+        <View style={styles.backdrop}>
+          <Card style={{ gap: 10, margin: 20 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Notice Read Receipts</Text>
+              <TouchableOpacity onPress={() => setReadSummary(null)}><X size={20} color={palette.textMuted} /></TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 14, fontWeight: "700", color: palette.textPrimary }}>{readSummary?.title}</Text>
+            <Text style={{ fontSize: 13, color: palette.textSecondary }}>
+              Read by {readSummary?.read ?? 0} of {readSummary?.total ?? 0} recipients
+            </Text>
+            {readSummary && readSummary.readers.length > 0 ? (
+              <Text style={{ fontSize: 12, color: palette.textMuted }} numberOfLines={6}>
+                Readers: {readSummary.readers.join(", ")}
+              </Text>
+            ) : null}
+            <PrimaryButton title="Close" onPress={() => setReadSummary(null)} />
+          </Card>
+        </View>
       </Modal>
     </SafeAreaView>
   );

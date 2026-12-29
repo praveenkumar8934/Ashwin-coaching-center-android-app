@@ -26,6 +26,9 @@ async def lifespan(_app: FastAPI):
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE student_doubts ADD COLUMN IF NOT EXISTS attachment_url VARCHAR(500)"))
             conn.execute(text("ALTER TABLE student_doubts ADD COLUMN IF NOT EXISTS answer_attachment_url VARCHAR(500)"))
+            conn.execute(text("ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS follow_up_date DATE"))
+            conn.execute(text("ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS lead_tag VARCHAR(20)"))
+            conn.execute(text("ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS follow_up_notes TEXT"))
     db = SessionLocal()
     try:
         bootstrap_neon(db)

@@ -24,6 +24,26 @@ export default function StudentFeesScreen() {
   const [collectMode, setCollectMode] = useState<Exclude<PaymentMode, "online">>("cash");
   const [couponInv, setCouponInv] = useState<FeeInvoiceItem | null>(null);
   const [couponCode, setCouponCode] = useState("");
+  const [instOpen, setInstOpen] = useState(false);
+  const [instRupees, setInstRupees] = useState("12000");
+  const [instCount, setInstCount] = useState("3");
+  const [instFirstDate, setInstFirstDate] = useState(new Date().toISOString().slice(0, 10));
+
+  const instMut = useMutation({
+    mutationFn: () =>
+      api.createInstallments({
+        student_id: studentId,
+        total_amount_paise: Math.round((Number(instRupees) || 0) * 100),
+        num_installments: Math.min(6, Math.max(2, Number(instCount) || 3)),
+        first_due_date: instFirstDate.trim(),
+      }),
+    onSuccess: (res) => {
+      setInstOpen(false);
+      void qc.invalidateQueries({ queryKey: ["student-fees", studentId] });
+      Alert.alert("Installments Created", `Created ${res.invoices_created} monthly installment invoice(s).`);
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
 
   const couponMut = useMutation({
     mutationFn: () => api.applyCouponToInvoice({ invoice_id: couponInv!.id, code: couponCode.trim() }),
@@ -137,7 +157,14 @@ export default function StudentFeesScreen() {
               />
             </View>
 
-            <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Invoices</Text>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Invoices</Text>
+              {isStaffCollector ? (
+                <TouchableOpacity onPress={() => setInstOpen(true)} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: radii.full, backgroundColor: palette.primaryLight }}>
+                  <Text style={{ fontSize: 11.5, fontWeight: "700", color: palette.primary }}>+ Installment Plan</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
             {data.invoices.length === 0 ? (
               <Card><EmptyState title="No invoices" subtitle="Fee invoices will appear here once generated." /></Card>
             ) : (
@@ -312,6 +339,20 @@ export default function StudentFeesScreen() {
                 }}
                 style={{ flex: 1 }}
               />
+            </View>
+          </Card>
+        </View>
+      </Modal>
+      <Modal visible={instOpen} transparent animationType="slide" onRequestClose={() => setInstOpen(false)}>
+        <View style={styles.backdrop}>
+          <Card style={{ gap: 10 }}>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Create Fee Installment Plan</Text>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Total Amount (INR)" placeholderTextColor={palette.textMuted} keyboardType="numeric" value={instRupees} onChangeText={setInstRupees} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Installments (2 to 6)" placeholderTextColor={palette.textMuted} keyboardType="numeric" value={instCount} onChangeText={setInstCount} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="First Due Date (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} value={instFirstDate} onChangeText={setInstFirstDate} />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <PrimaryButton title="Cancel" variant="outline" onPress={() => setInstOpen(false)} style={{ flex: 1 }} />
+              <PrimaryButton title="Create Plan" loading={instMut.isPending} onPress={() => instMut.mutate()} style={{ flex: 1 }} />
             </View>
           </Card>
         </View>

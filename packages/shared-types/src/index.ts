@@ -781,6 +781,51 @@ export interface TeacherPayrollItem {
   net_payable_paise: number;
 }
 
+export interface FlashcardItem {
+  id: string;
+  subject_name: string;
+  front_text: string;
+  back_text: string;
+}
+
+export interface StudentReportCard {
+  student_id: string;
+  student_name: string;
+  admission_number: string;
+  grade_name: string;
+  batch_name: string;
+  total_obtained: number;
+  total_max: number;
+  overall_pct: number;
+  grade: string;
+  subjects: Array<{
+    exam_title: string;
+    subject_name: string;
+    exam_date: string;
+    marks_obtained: number;
+    max_marks: number;
+    is_absent: boolean;
+    percentage: number;
+  }>;
+}
+
+export interface AnnouncementReadReceipt {
+  announcement_id: string;
+  total_sent: number;
+  read_count: number;
+  unread_count: number;
+  readers: Array<{ name: string; read_at: string }>;
+}
+
+export interface StarStudentItem {
+  student_id: string;
+  full_name: string;
+  admission_number: string;
+  batch_name: string;
+  points: number;
+  attendance_pct: number;
+}
+
 export interface SyllabusTopicItem {
   id: string;
   batch_id: string;

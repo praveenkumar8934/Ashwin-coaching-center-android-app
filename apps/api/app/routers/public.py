@@ -18,6 +18,7 @@ from app.models import (
     Enquiry,
     GalleryItem,
     InstituteProfile,
+    InstituteReview,
     Notification,
     Role,
     StaffProfile,
@@ -36,6 +37,31 @@ class PublicEnquiryPayload(BaseModel):
     email: str | None = Field(default=None, max_length=255)
     target_grade: str = Field(min_length=1, max_length=60)
     school_name: str | None = Field(default=None, max_length=180)
+
+
+@router.get("/reviews")
+def get_public_reviews(request: Request, response: Response, db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "public, max-age=15, s-maxage=30, stale-while-revalidate=60"
+    rows = db.scalars(
+        select(InstituteReview)
+        .where(InstituteReview.is_published.is_(True))
+        .order_by(InstituteReview.created_at.desc())
+        .limit(30)
+    ).all()
+    return ok(
+        [
+            {
+                "id": r.id,
+                "name": r.author_name,
+                "role": f"{r.author_role.title()} ({r.class_label})" if r.class_label else r.author_role.title(),
+                "rating": r.rating,
+                "quote": r.comment,
+                "created_at": r.created_at.isoformat().replace("+00:00", "Z"),
+            }
+            for r in rows
+        ],
+        request,
+    )
 
 
 @router.get("/site-data")

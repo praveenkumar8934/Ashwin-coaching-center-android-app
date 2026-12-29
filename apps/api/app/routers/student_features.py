@@ -12,8 +12,13 @@ from app.core.deps import AuthContext, get_auth_context, require_roles, write_au
 from app.core.exceptions import AppError
 from app.core.responses import ok
 from app.models import (
+    Batch,
+    Exam,
+    ExamResult,
+    Flashcard,
     HomeworkAssignment,
     HomeworkSubmission,
+    InstituteReview,
     PracticeQuiz,
     QuizAttempt,
     QuizQuestion,
@@ -614,6 +619,161 @@ def get_student_achievements(
             "homework_done": int(hw_done),
             "quizzes_done": int(quizzes_done),
             "badges": badges,
+        },
+        request,
+    )
+
+
+class FlashcardCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    batch_id: str
+    subject_name: str = Field(min_length=2, max_length=80)
+    front_text: str = Field(min_length=2, max_length=600)
+    back_text: str = Field(min_length=2, max_length=1200)
+
+
+class ReviewCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(min_length=5, max_length=600)
+    class_label: str | None = Field(default=None, max_length=80)
+
+
+@router.get("/flashcards/student/{student_id}")
+def list_student_flashcards(
+    student_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    student = _assert_student_or_parent_access(db, ctx, student_id)
+    if not student.batch_id:
+        return ok([], request)
+    rows = db.scalars(
+        select(Flashcard).where(Flashcard.batch_id == student.batch_id).order_by(Flashcard.created_at.desc())
+    ).all()
+    return ok(
+        [
+            {
+                "id": fc.id,
+                "subject_name": fc.subject_name,
+                "front_text": fc.front_text,
+                "back_text": fc.back_text,
+            }
+            for fc in rows
+        ],
+        request,
+    )
+
+
+@router.post("/flashcards", status_code=201)
+def create_flashcard(
+    payload: FlashcardCreatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    fc = Flashcard(
+        batch_id=payload.batch_id,
+        subject_name=payload.subject_name.strip(),
+        front_text=payload.front_text.strip(),
+        back_text=payload.back_text.strip(),
+    )
+    db.add(fc)
+    db.commit()
+    return ok({"id": fc.id}, request)
+
+
+@router.get("/student/report-card/{student_id}")
+def get_student_report_card(
+    student_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    student = _assert_student_or_parent_access(db, ctx, student_id)
+    batch = db.get(Batch, student.batch_id) if student.batch_id else None
+    rows = db.execute(
+        select(ExamResult, Exam)
+        .join(Exam, Exam.id == ExamResult.exam_id)
+        .where(ExamResult.student_id == student.id, Exam.is_published.is_(True))
+        .order_by(Exam.exam_date.desc())
+    ).all()
+
+    total_obtained = 0.0
+    total_max = 0.0
+    subjects = []
+    for res, ex in rows:
+        obt = 0.0 if res.is_absent or res.marks_obtained is None else float(res.marks_obtained)
+        mx = float(ex.max_marks)
+        total_obtained += obt
+        total_max += mx
+        pct = round((obt / mx) * 100, 1) if mx > 0 else 0.0
+        subjects.append(
+            {
+                "exam_title": ex.title,
+                "subject_name": ex.subject_name,
+                "exam_date": ex.exam_date.isoformat(),
+                "marks_obtained": obt,
+                "max_marks": mx,
+                "is_absent": res.is_absent,
+                "percentage": pct,
+            }
+        )
+
+    overall_pct = round((total_obtained / total_max) * 100, 1) if total_max > 0 else 0.0
+    grade = (
+        "A+" if overall_pct >= 90
+        else "A" if overall_pct >= 80
+        else "B+" if overall_pct >= 70
+        else "B" if overall_pct >= 60
+        else "C" if overall_pct >= 45
+        else "Needs Focus"
+    )
+    return ok(
+        {
+            "student_id": student.id,
+            "student_name": student.full_name,
+            "admission_number": student.admission_number,
+            "grade_name": student.grade_name,
+            "batch_name": batch.name if batch else "Unassigned",
+            "total_obtained": round(total_obtained, 1),
+            "total_max": round(total_max, 1),
+            "overall_pct": overall_pct,
+            "grade": grade,
+            "subjects": subjects,
+        },
+        request,
+    )
+
+
+@router.post("/reviews", status_code=201)
+def submit_institute_review(
+    payload: ReviewCreatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("student", "parent")),
+    db: Session = Depends(get_db),
+):
+    student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+    label = (payload.class_label or (student.grade_name if student else ctx.role_code.title())).strip()
+    rev = InstituteReview(
+        user_id=ctx.user.id,
+        author_name=ctx.user.full_name,
+        author_role=ctx.role_code,
+        class_label=label,
+        rating=payload.rating,
+        comment=payload.comment.strip(),
+        is_published=True,
+    )
+    db.add(rev)
+    db.commit()
+    return ok(
+        {
+            "id": rev.id,
+            "name": rev.author_name,
+            "rating": rev.rating,
+            "quote": rev.comment,
+            "published": True,
         },
         request,
     )

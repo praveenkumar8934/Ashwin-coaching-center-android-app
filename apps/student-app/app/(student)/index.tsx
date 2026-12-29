@@ -59,6 +59,12 @@ export default function StudentDashboardScreen() {
     enabled: !isExploreMode,
   });
 
+  const { data: starStudents } = useQuery({
+    queryKey: ["star-students"],
+    queryFn: api.getStarStudents,
+    enabled: !isExploreMode,
+  });
+
   const nextEvent = (events ?? []).find((e) => e.event_date >= new Date().toISOString().slice(0, 10));
   const daysUntilNextEvent = nextEvent
     ? Math.max(0, Math.ceil((new Date(nextEvent.event_date).getTime() - Date.now()) / 86400000))
@@ -233,6 +239,22 @@ export default function StudentDashboardScreen() {
                     ))}
                   </ScrollView>
                 </View>
+              ) : null}
+
+              {starStudents && starStudents.length > 0 ? (
+                <Card style={{ gap: 8, marginBottom: 8 }}>
+                  <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Star Students of the Month</Text>
+                  {starStudents.slice(0, 3).map((s, idx) => (
+                    <View key={s.student_id} style={[styles.row, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}>
+                      <Badge label={`#${idx + 1}`} tone={idx === 0 ? "amber" : "blue"} />
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{s.full_name}</Text>
+                        <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{s.batch_name} · {s.attendance_pct}% Att.</Text>
+                      </View>
+                      <Badge label={`${s.points} pts`} tone="green" />
+                    </View>
+                  ))}
+                </Card>
               ) : null}
 
               <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t("todaySchedule")}</Text>

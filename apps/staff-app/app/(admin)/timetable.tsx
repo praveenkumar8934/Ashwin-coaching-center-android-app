@@ -33,6 +33,20 @@ export default function AdminTimetableScreen() {
   const [dayOfWeek, setDayOfWeek] = useState(1);
   const [startTime, setStartTime] = useState("16:00");
   const [endTime, setEndTime] = useState("17:30");
+  const [subSlotId, setSubSlotId] = useState<string | null>(null);
+  const [subTeacher, setSubTeacher] = useState("");
+  const [subNote, setSubNote] = useState("");
+
+  const subMut = useMutation({
+    mutationFn: () => api.assignSubstitute(subSlotId!, { substitute_teacher_name: subTeacher.trim(), note: subNote.trim() }),
+    onSuccess: (res) => {
+      setSubSlotId(null);
+      setSubTeacher("");
+      setSubNote("");
+      Alert.alert("Substitute Assigned", `Notified ${res.notified_count} student(s) & parent(s).`);
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
 
   const { data: batches } = useQuery({ queryKey: ["batches"], queryFn: api.listBatches });
   const { data: teachers } = useQuery({ queryKey: ["teachers"], queryFn: api.listTeachers });
@@ -126,8 +140,14 @@ export default function AdminTimetableScreen() {
                 </View>
               </View>
               <Text style={[styles.slotTitle, { color: palette.textPrimary }]}>{slot.subject_name} · {slot.batch_name}</Text>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={[styles.sub, { color: palette.textSecondary }]}>Teacher: {slot.teacher_name} · {slot.room_name}</Text>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <Text style={[styles.sub, { color: palette.textSecondary, flex: 1 }]}>Teacher: {slot.teacher_name} · {slot.room_name}</Text>
+                <TouchableOpacity
+                  onPress={() => setSubSlotId(slot.id)}
+                  style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: radii.full, backgroundColor: palette.primaryLight }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: palette.primary }}>Assign Sub</Text>
+                </TouchableOpacity>
                 <HoldToConfirmButton
                   compact
                   label="Hold Delete"
@@ -184,6 +204,19 @@ export default function AdminTimetableScreen() {
               </View>
             </ScrollView>
             <PrimaryButton title="Create Slot" loading={addMut.isPending} onPress={() => addMut.mutate()} />
+          </Card>
+        </View>
+      </Modal>
+      <Modal visible={Boolean(subSlotId)} transparent animationType="slide" onRequestClose={() => setSubSlotId(null)}>
+        <View style={styles.backdrop}>
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Assign Substitute Teacher</Text>
+              <TouchableOpacity onPress={() => setSubSlotId(null)}><X size={20} color={palette.textMuted} /></TouchableOpacity>
+            </View>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Substitute teacher name" placeholderTextColor={palette.textMuted} value={subTeacher} onChangeText={setSubTeacher} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Optional note for batch" placeholderTextColor={palette.textMuted} value={subNote} onChangeText={setSubNote} />
+            <PrimaryButton title="Notify Batch" loading={subMut.isPending} onPress={() => subMut.mutate()} />
           </Card>
         </View>
       </Modal>
