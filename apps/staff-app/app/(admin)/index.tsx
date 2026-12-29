@@ -11,6 +11,7 @@ import {
   IndianRupee,
   Megaphone,
   Plus,
+  Sparkles,
   UserPlus,
   Users,
   X,
@@ -21,7 +22,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
-import { MagneticButton, SkeletonHandoff } from "@/components/ui/Motion";
+import { MagneticButton, PulseDot, SkeletonHandoff } from "@/components/ui/Motion";
 import { NotificationBell } from "@/components/NotificationBell";
 import { colors, radii, spacing } from "@/theme/tokens";
 
@@ -119,15 +120,15 @@ export default function AdminDashboardScreen() {
           <NotificationBell />
         </View>
 
-        {/* Quick Actions — Student, Teacher, Fees, Notice + Live Requests */}
+        {/* Quick Actions — Admin AI, Student, Teacher, Fees, Notice + Live Requests */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
           <MagneticButton style={[styles.quickPill, { backgroundColor: palette.primary, borderColor: palette.primary }]} onPress={() => router.push("/(admin)/ai-assistant")}>
-            <Megaphone size={15} color={colors.white} />
+            <Sparkles size={15} color={colors.white} />
             <Text style={[styles.quickText, { color: colors.white }]}>Admin AI</Text>
           </MagneticButton>
           <MagneticButton style={[styles.quickPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/(admin)/students/new")}>
             <Plus size={15} color={palette.primary} />
-            <Text style={[styles.quickText, { color: palette.textPrimary }]}>Student</Text>
+            <Text style={[styles.quickText, { color: palette.textPrimary }]}>+ Student</Text>
           </MagneticButton>
           <MagneticButton style={[styles.quickPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/(admin)/teachers")}>
             <Users size={15} color={palette.secondary} />
@@ -169,22 +170,54 @@ export default function AdminDashboardScreen() {
           <ErrorState message={(error as Error).message} onRetry={refetch} />
         ) : data ? (
           <>
+            {/* Executive Command Center Hero Card */}
+            <View style={styles.heroCard}>
+              <View style={styles.heroTop}>
+                <View style={styles.heroBadge}>
+                  <PulseDot color="#4ADE80" size={7} />
+                  <Text style={styles.heroBadgeText}>COMMAND CENTER</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.heroReqPill}
+                  onPress={() => router.push("/(admin)/enquiries" as never)}
+                >
+                  <Text style={styles.heroReqText}>
+                    {pendingStudentRequests.length + pendingTeacherRequests.length} Pending Requests
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.heroMetricsRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.heroLbl}>Today Attendance</Text>
+                  <Text style={styles.heroBig}>{data.today_attendance_pct}%</Text>
+                  <Text style={styles.heroHint}>{data.present_today} present · {data.absent_today} absent</Text>
+                </View>
+                <View style={styles.heroDivider} />
+                <View style={{ flex: 1, paddingLeft: 14 }}>
+                  <Text style={styles.heroLbl}>Monthly Collection</Text>
+                  <Text style={styles.heroBig}>{formatINR(data.monthly_collection_paise, { compact: true })}</Text>
+                  <Text style={styles.heroHint}>Due: {formatINR(data.pending_fees_paise, { compact: true })}</Text>
+                </View>
+              </View>
+
+              <View style={{ marginTop: 12, height: 8, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.16)", overflow: "hidden" }}>
+                <View style={{ height: 8, borderRadius: 4, width: `${Math.min(100, Math.max(0, data.today_attendance_pct))}%`, backgroundColor: "#FBBF24" }} />
+              </View>
+            </View>
+
             <View style={styles.kpiSection}>
               <View style={styles.grid}>
                 <KpiTile label="Active Students" value={String(data.active_students)} hint={`of ${data.total_students} total`} icon={<GraduationCap size={16} color={colors.success} />} tone="green" />
-                <KpiTile label="Inactive Students" value={String(data.inactive_students ?? Math.max(0, data.total_students - data.active_students))} hint="Left / paused" icon={<GraduationCap size={16} color={colors.error} />} tone="red" />
-              </View>
-              <View style={styles.grid}>
-                <KpiTile label={t("todayAttendance")} value={`${data.today_attendance_pct}%`} hint={`${data.present_today} present`} icon={<CalendarCheck size={16} color={colors.success} />} tone="green" />
-                <KpiTile label="Today's Absent" value={String(data.absent_today)} hint="Marked absent today" icon={<CalendarCheck size={16} color={colors.error} />} tone="red" />
-              </View>
-              <View style={styles.grid}>
-                <KpiTile label={t("teachers")} value={String(data.total_teachers)} hint={`${data.open_enquiries} open enquiries`} icon={<Users size={16} color={colors.secondary} />} tone="blue" />
-                <KpiTile label={t("upcomingExams")} value={String(data.upcoming_exams)} hint={`${data.pending_leave_requests} leave pending`} icon={<UserPlus size={16} color={colors.accent} />} tone="amber" />
-              </View>
-              <View style={styles.grid}>
-                <KpiTile label={t("monthlyCollection")} value={formatINR(data.monthly_collection_paise, { compact: true })} hint="Captured this month" icon={<IndianRupee size={16} color={colors.success} />} tone="green" />
                 <KpiTile label={t("pendingFees")} value={formatINR(data.pending_fees_paise, { compact: true })} hint="Outstanding dues" icon={<CreditCard size={16} color={colors.error} />} tone="red" />
+              </View>
+              <View style={styles.grid}>
+                <KpiTile label="Today's Absent" value={String(data.absent_today)} hint="Marked absent today" icon={<CalendarCheck size={16} color={colors.error} />} tone="red" />
+                <KpiTile label={t("teachers")} value={String(data.total_teachers)} hint={`${data.upcoming_exams} exams · ${data.pending_leave_requests} leaves`} icon={<Users size={16} color={colors.secondary} />} tone="blue" />
+              </View>
+              <View style={styles.grid}>
+                <KpiTile label="Inactive Students" value={String(data.inactive_students ?? Math.max(0, data.total_students - data.active_students))} hint="Left / paused" icon={<GraduationCap size={16} color={colors.accent} />} tone="amber" />
+                <KpiTile label="Open Enquiries" value={String(data.open_enquiries)} hint="Leads & admissions" icon={<UserPlus size={16} color={colors.secondary} />} tone="blue" />
               </View>
             </View>
 
@@ -373,6 +406,17 @@ const styles = StyleSheet.create({
   quickRow: { gap: 8, paddingVertical: 4 },
   quickPill: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radii.full, paddingHorizontal: 14, paddingVertical: 9 },
   quickText: { fontSize: 13, fontWeight: "700", color: colors.primary },
+  heroCard: { backgroundColor: "#0F2544", borderRadius: 22, padding: 18, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
+  heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
+  heroBadge: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.12)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full },
+  heroBadgeText: { fontSize: 10, fontWeight: "800", color: colors.white, letterSpacing: 0.8 },
+  heroReqPill: { backgroundColor: "rgba(251,191,36,0.2)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full, borderWidth: 1, borderColor: "rgba(251,191,36,0.45)" },
+  heroReqText: { fontSize: 11, fontWeight: "800", color: "#FCD34D" },
+  heroMetricsRow: { flexDirection: "row", alignItems: "center" },
+  heroDivider: { width: 1, height: 52, backgroundColor: "rgba(255,255,255,0.16)" },
+  heroLbl: { fontSize: 11.5, fontWeight: "600", color: "rgba(255,255,255,0.72)" },
+  heroBig: { fontSize: 26, fontWeight: "900", color: colors.white, marginTop: 2 },
+  heroHint: { fontSize: 11, color: "rgba(255,255,255,0.72)", marginTop: 2 },
   kpiSection: { gap: 14, marginVertical: 4 },
   grid: { flexDirection: "row", gap: 14 },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 },
