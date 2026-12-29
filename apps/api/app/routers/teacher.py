@@ -450,10 +450,14 @@ def qr_attendance_checkin(
 ):
     raw = payload.qr_payload.strip()
     student = None
-    # Supports "ACC-STU:{student_id}:{admission_number}" or "ashwin-student:{student_id}:{adm}" or plain admission_number
+    # Supports "ACC-STU:{student_id}:{admission_number}", "ashwin-student:{student_id}:{adm}", "ACC:{adm}:{student_id}", or plain admission_number
     parts = raw.split(":")
     if len(parts) >= 2 and parts[0] in ("ACC-STU", "ashwin-student"):
         student = db.get(Student, parts[1].strip())
+    elif len(parts) >= 3 and parts[0] == "ACC":
+        student = db.get(Student, parts[2].strip())
+        if not student:
+            student = db.scalar(select(Student).where(func.upper(Student.admission_number) == parts[1].strip().upper()))
     if not student:
         student = db.scalar(select(Student).where(func.upper(Student.admission_number) == raw.upper()))
     if not student or student.status != "active":

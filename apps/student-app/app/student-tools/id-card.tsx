@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import Svg, { Rect } from "react-native-svg";
+import QRCode from "qrcode";
 import { ArrowLeft, Share2 } from "lucide-react-native";
 import { getInitials } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
@@ -11,35 +12,21 @@ import { Badge, Card, ErrorState, SkeletonBox } from "@/components/ui/Primitives
 import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
-function DeterministicQrMatrix({ payload, size = 148 }: { payload: string; size?: number }) {
-  const grid = 21;
-  const cell = size / grid;
-  const isFinder = (r: number, c: number) => {
-    const inTopLeft = r < 7 && c < 7;
-    const inTopRight = r < 7 && c >= grid - 7;
-    const inBottomLeft = r >= grid - 7 && c < 7;
-    if (!inTopLeft && !inTopRight && !inBottomLeft) return null;
-    const lr = r >= grid - 7 ? r - (grid - 7) : r;
-    const lc = c >= grid - 7 ? c - (grid - 7) : c;
-    return lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
-  };
+function RealQrCodeSvg({ payload, size = 164 }: { payload: string; size?: number }) {
+  if (!payload) return null;
+  const qr = QRCode.create(payload, { errorCorrectionLevel: "M" });
+  const modules = qr.modules;
+  const count = modules.size;
+  const quiet = 2;
+  const total = count + quiet * 2;
+  const cell = size / total;
 
-  let hash = 2166136261;
-  for (let i = 0; i < payload.length; i++) {
-    hash ^= payload.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  const cells: Array<{ r: number; c: number }> = [];
-  for (let r = 0; r < grid; r++) {
-    for (let c = 0; c < grid; c++) {
-      const finder = isFinder(r, c);
-      if (finder !== null) {
-        if (finder) cells.push({ r, c });
-        continue;
+  const rects: Array<{ r: number; c: number }> = [];
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (modules.get(r, c)) {
+        rects.push({ r: r + quiet, c: c + quiet });
       }
-      const bit = ((hash >>> ((r * grid + c) % 24)) ^ (r * 7 + c * 13 + payload.charCodeAt((r + c) % Math.max(payload.length, 1)))) & 1;
-      if (bit === 1) cells.push({ r, c });
     }
   }
 
@@ -47,7 +34,7 @@ function DeterministicQrMatrix({ payload, size = 148 }: { payload: string; size?
     <View style={{ padding: 10, backgroundColor: "#FFFFFF", borderRadius: 12 }}>
       <Svg width={size} height={size}>
         <Rect x={0} y={0} width={size} height={size} fill="#FFFFFF" />
-        {cells.map(({ r, c }) => (
+        {rects.map(({ r, c }) => (
           <Rect key={`${r}-${c}`} x={c * cell} y={r * cell} width={cell} height={cell} fill="#0F172A" />
         ))}
       </Svg>
@@ -115,7 +102,7 @@ export default function StudentDigitalIdCardScreen() {
 
               <View style={[styles.qrBox, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
                 <Text style={[styles.qrLabel, { color: palette.textMuted }]}>QR ATTENDANCE PASS</Text>
-                <DeterministicQrMatrix payload={qrCodeValue} />
+                <RealQrCodeSvg payload={qrCodeValue} />
                 <Text style={[styles.qrVal, { color: palette.textPrimary }]}>{qrCodeValue}</Text>
               </View>
             </View>
