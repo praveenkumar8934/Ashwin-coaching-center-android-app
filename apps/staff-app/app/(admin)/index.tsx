@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { Alert, Animated, Easing, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,19 +8,24 @@ import {
   BarChart3,
   BellRing,
   BookOpen,
+  BookOpenCheck,
   CalendarCheck,
   CalendarHeart,
   CalendarOff,
   Check,
+  CheckSquare,
   Clock,
   CreditCard,
+  FileText,
   GraduationCap,
+  HelpCircle,
   History,
   Image as ImageIcon,
   Inbox,
   IndianRupee,
   Layers,
   Megaphone,
+  MessageCircle,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -57,26 +62,67 @@ type QuickCubeItem = {
 
 function FloatingCubeDock({ items, palette }: { items: QuickCubeItem[]; palette: ReturnType<typeof useThemeColors> }) {
   const totalWidth = items.length * CUBE_STEP;
-  const translateX = useRef(new Animated.Value(-totalWidth)).current;
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollXRef = useRef(totalWidth);
+  const pausedRef = useRef(false);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const pauseAutoScroll = () => {
+    pausedRef.current = true;
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+  };
+
+  const scheduleResume = () => {
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = setTimeout(() => {
+      pausedRef.current = false;
+    }, 2500);
+  };
 
   useEffect(() => {
-    translateX.setValue(-totalWidth);
-    const loop = Animated.loop(
-      Animated.timing(translateX, {
-        toValue: 0,
-        duration: items.length * 1900,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [items.length, totalWidth, translateX]);
+    scrollXRef.current = totalWidth;
+    const initTimer = setTimeout(() => {
+      scrollRef.current?.scrollTo({ x: totalWidth, animated: false });
+    }, 80);
+
+    const interval = setInterval(() => {
+      if (pausedRef.current) return;
+      let next = scrollXRef.current - 1.1;
+      if (next <= 0) {
+        next = totalWidth;
+      }
+      scrollXRef.current = next;
+      scrollRef.current?.scrollTo({ x: next, animated: false });
+    }, 24);
+
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(interval);
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, [totalWidth]);
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const x = e.nativeEvent.contentOffset.x;
+    scrollXRef.current = x;
+    if (pausedRef.current) {
+      if (x <= 4) {
+        scrollXRef.current = totalWidth;
+        scrollRef.current?.scrollTo({ x: totalWidth, animated: false });
+      } else if (x >= totalWidth * 2 - 4) {
+        scrollXRef.current = totalWidth;
+        scrollRef.current?.scrollTo({ x: totalWidth, animated: false });
+      }
+    }
+  };
 
   const renderCube = (item: QuickCubeItem, copyIdx: number) => (
     <TouchableOpacity
       key={`${item.key}-${copyIdx}`}
-      activeOpacity={0.82}
+      activeOpacity={0.78}
       onPress={() => router.push(item.route as never)}
       style={[
         styles.cubeCard,
@@ -111,10 +157,22 @@ function FloatingCubeDock({ items, palette }: { items: QuickCubeItem[]; palette:
 
   return (
     <View style={styles.cubeDockWrap}>
-      <Animated.View style={[styles.cubeTrack, { transform: [{ translateX }] }]}>
-        <View style={styles.cubeGroup}>{items.map((item) => renderCube(item, 0))}</View>
-        <View style={styles.cubeGroup}>{items.map((item) => renderCube(item, 1))}</View>
-      </Animated.View>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={handleScroll}
+        onTouchStart={pauseAutoScroll}
+        onTouchEnd={scheduleResume}
+        onScrollBeginDrag={pauseAutoScroll}
+        onScrollEndDrag={scheduleResume}
+        onMomentumScrollEnd={scheduleResume}
+        contentContainerStyle={styles.cubeScrollContent}
+      >
+        {items.map((item) => renderCube(item, 0))}
+        {items.map((item) => renderCube(item, 1))}
+      </ScrollView>
     </View>
   );
 }
@@ -170,6 +228,11 @@ export default function AdminDashboardScreen() {
     { key: "alerts", label: "Alerts", route: "/(admin)/alerts", tint: "#EF4444", bgTint: "rgba(239,68,68,0.12)", icon: (c) => <AlertTriangle size={20} color={c} /> },
     { key: "audit", label: "Audit Logs", route: "/(admin)/audit-logs", tint: "#64748B", bgTint: "rgba(100,116,139,0.14)", icon: (c) => <History size={20} color={c} /> },
     { key: "access", label: "Access", route: "/(admin)/access-control", tint: "#059669", bgTint: "rgba(5,150,105,0.12)", icon: (c) => <ShieldCheck size={20} color={c} /> },
+    { key: "comm", label: "Contacts", route: "/(admin)/communication", tint: "#16A34A", bgTint: "rgba(22,163,74,0.12)", icon: (c) => <MessageCircle size={20} color={c} /> },
+    { key: "homework", label: "Homework", route: "/staff-tools/homework", tint: "#2563EB", bgTint: "rgba(37,99,235,0.12)", icon: (c) => <FileText size={20} color={c} /> },
+    { key: "materials", label: "Materials", route: "/staff-tools/materials", tint: "#0EA5E9", bgTint: "rgba(14,165,233,0.12)", icon: (c) => <BookOpenCheck size={20} color={c} /> },
+    { key: "doubts", label: "Doubts", route: "/staff-tools/doubts", tint: "#DC2626", bgTint: "rgba(220,38,38,0.12)", icon: (c) => <HelpCircle size={20} color={c} /> },
+    { key: "syllabus", label: "Syllabus", route: "/staff-tools/syllabus", tint: "#059669", bgTint: "rgba(5,150,105,0.12)", icon: (c) => <CheckSquare size={20} color={c} /> },
     { key: "settings", label: "Settings", route: "/(admin)/settings", tint: "#475569", bgTint: "rgba(71,85,105,0.14)", icon: (c) => <Settings size={20} color={c} /> },
   ];
 
@@ -489,9 +552,8 @@ const styles = StyleSheet.create({
   greeting: { fontSize: 20, fontWeight: "800", color: colors.textPrimary },
   sub: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   bellBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
-  cubeDockWrap: { overflow: "hidden", marginHorizontal: -spacing.lg, paddingVertical: 6 },
-  cubeTrack: { flexDirection: "row" },
-  cubeGroup: { flexDirection: "row" },
+  cubeDockWrap: { marginHorizontal: -spacing.lg },
+  cubeScrollContent: { paddingHorizontal: spacing.lg, paddingVertical: 6 },
   cubeCard: {
     width: CUBE_SIZE,
     height: CUBE_SIZE,
