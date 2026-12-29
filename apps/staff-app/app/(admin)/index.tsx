@@ -1,19 +1,33 @@
-import React from "react";
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { Alert, Animated, Easing, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertTriangle,
+  BarChart3,
+  BellRing,
+  BookOpen,
   CalendarCheck,
+  CalendarHeart,
+  CalendarOff,
   Check,
+  Clock,
   CreditCard,
   GraduationCap,
+  History,
+  Image as ImageIcon,
+  Inbox,
   IndianRupee,
+  Layers,
   Megaphone,
-  Plus,
+  Settings,
+  ShieldCheck,
   Sparkles,
+  UserCheck,
   UserPlus,
   Users,
+  Wallet,
   X,
 } from "lucide-react-native";
 import { formatDateIST, formatINR, formatPhoneDisplay } from "@coachingos/shared-utils";
@@ -22,9 +36,88 @@ import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
-import { MagneticButton, PulseDot, SkeletonHandoff } from "@/components/ui/Motion";
+import { PulseDot, SkeletonHandoff } from "@/components/ui/Motion";
 import { NotificationBell } from "@/components/NotificationBell";
 import { colors, radii, spacing } from "@/theme/tokens";
+
+const CUBE_SIZE = 84;
+const CUBE_GAP = 10;
+const CUBE_STEP = CUBE_SIZE + CUBE_GAP;
+
+type QuickCubeItem = {
+  key: string;
+  label: string;
+  route: string;
+  tint: string;
+  bgTint: string;
+  icon: (color: string) => React.ReactNode;
+  badgeCount?: number;
+  highlight?: boolean;
+};
+
+function FloatingCubeDock({ items, palette }: { items: QuickCubeItem[]; palette: ReturnType<typeof useThemeColors> }) {
+  const totalWidth = items.length * CUBE_STEP;
+  const translateX = useRef(new Animated.Value(-totalWidth)).current;
+
+  useEffect(() => {
+    translateX.setValue(-totalWidth);
+    const loop = Animated.loop(
+      Animated.timing(translateX, {
+        toValue: 0,
+        duration: items.length * 1900,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [items.length, totalWidth, translateX]);
+
+  const renderCube = (item: QuickCubeItem, copyIdx: number) => (
+    <TouchableOpacity
+      key={`${item.key}-${copyIdx}`}
+      activeOpacity={0.82}
+      onPress={() => router.push(item.route as never)}
+      style={[
+        styles.cubeCard,
+        {
+          backgroundColor: item.highlight ? palette.primary : palette.surface,
+          borderColor: item.highlight ? palette.primary : palette.border,
+          borderBottomColor: item.highlight ? "#091830" : palette.border,
+        },
+      ]}
+    >
+      {item.badgeCount && item.badgeCount > 0 ? (
+        <View style={styles.cubeBadge}>
+          <Text style={styles.cubeBadgeText}>{item.badgeCount > 99 ? "99+" : item.badgeCount}</Text>
+        </View>
+      ) : null}
+      <View
+        style={[
+          styles.cubeIconBox,
+          { backgroundColor: item.highlight ? "rgba(255,255,255,0.18)" : item.bgTint },
+        ]}
+      >
+        {item.icon(item.highlight ? colors.white : item.tint)}
+      </View>
+      <Text
+        style={[styles.cubeLabel, { color: item.highlight ? colors.white : palette.textPrimary }]}
+        numberOfLines={1}
+      >
+        {item.label}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  return (
+    <View style={styles.cubeDockWrap}>
+      <Animated.View style={[styles.cubeTrack, { transform: [{ translateX }] }]}>
+        <View style={styles.cubeGroup}>{items.map((item) => renderCube(item, 0))}</View>
+        <View style={styles.cubeGroup}>{items.map((item) => renderCube(item, 1))}</View>
+      </Animated.View>
+    </View>
+  );
+}
 
 export default function AdminDashboardScreen() {
   const user = useAuthStore((s) => s.user);
@@ -53,6 +146,32 @@ export default function AdminDashboardScreen() {
 
   const pendingStudentRequests = (enquiries ?? []).filter((e) => e.status === "pending_approval");
   const pendingTeacherRequests = (teacherReqs ?? []).filter((tr) => tr.status === "pending_approval");
+  const totalPendingRequests = pendingStudentRequests.length + pendingTeacherRequests.length;
+
+  const quickCubes: QuickCubeItem[] = [
+    { key: "ai", label: "Admin AI", route: "/(admin)/ai-assistant", tint: colors.white, bgTint: "rgba(255,255,255,0.18)", highlight: true, icon: (c) => <Sparkles size={20} color={c} /> },
+    { key: "add-student", label: "+ Student", route: "/(admin)/students/new", tint: "#2563EB", bgTint: "rgba(37,99,235,0.12)", icon: (c) => <UserPlus size={20} color={c} /> },
+    { key: "students", label: "Students", route: "/(admin)/students", tint: "#0EA5E9", bgTint: "rgba(14,165,233,0.12)", icon: (c) => <GraduationCap size={20} color={c} /> },
+    { key: "teachers", label: "Teachers", route: "/(admin)/teachers", tint: "#7C3AED", bgTint: "rgba(124,58,237,0.12)", icon: (c) => <Users size={20} color={c} /> },
+    { key: "staff-att", label: "Staff Attnd", route: "/(admin)/teacher-attendance", tint: "#059669", bgTint: "rgba(5,150,105,0.12)", icon: (c) => <CalendarCheck size={20} color={c} /> },
+    { key: "fees", label: "Fees", route: "/(admin)/fees", tint: "#16A34A", bgTint: "rgba(22,163,74,0.12)", icon: (c) => <IndianRupee size={20} color={c} /> },
+    { key: "expenses", label: "Expenses", route: "/(admin)/expenses", tint: "#DC2626", bgTint: "rgba(220,38,38,0.12)", icon: (c) => <Wallet size={20} color={c} /> },
+    { key: "batches", label: "Batches", route: "/(admin)/batches", tint: "#D97706", bgTint: "rgba(217,119,6,0.12)", icon: (c) => <Layers size={20} color={c} /> },
+    { key: "classes", label: "Classes", route: "/(admin)/classes", tint: "#0284C7", bgTint: "rgba(2,132,199,0.12)", icon: (c) => <BookOpen size={20} color={c} /> },
+    { key: "timetable", label: "Timetable", route: "/(admin)/timetable", tint: "#4F46E5", bgTint: "rgba(79,70,229,0.12)", icon: (c) => <Clock size={20} color={c} /> },
+    { key: "notice", label: "Notice", route: "/(admin)/send-notification", tint: "#EA580C", bgTint: "rgba(234,88,12,0.12)", icon: (c) => <Megaphone size={20} color={c} /> },
+    { key: "circulars", label: "Circulars", route: "/(admin)/announcements", tint: "#E11D48", bgTint: "rgba(225,29,72,0.12)", icon: (c) => <BellRing size={20} color={c} /> },
+    { key: "requests", label: "Requests", route: "/(admin)/enquiries", tint: "#0D9488", bgTint: "rgba(13,148,136,0.12)", badgeCount: totalPendingRequests, icon: (c) => <Inbox size={20} color={c} /> },
+    { key: "leaves", label: "Leaves", route: "/(admin)/leaves", tint: "#B45309", bgTint: "rgba(180,83,9,0.12)", icon: (c) => <CalendarOff size={20} color={c} /> },
+    { key: "parents", label: "Parents", route: "/(admin)/parents", tint: "#2563EB", bgTint: "rgba(37,99,235,0.12)", icon: (c) => <UserCheck size={20} color={c} /> },
+    { key: "events", label: "Events", route: "/(admin)/events", tint: "#C026D3", bgTint: "rgba(192,38,211,0.12)", icon: (c) => <CalendarHeart size={20} color={c} /> },
+    { key: "reports", label: "Reports", route: "/(admin)/reports", tint: "#0891B2", bgTint: "rgba(8,145,178,0.12)", icon: (c) => <BarChart3 size={20} color={c} /> },
+    { key: "gallery", label: "Gallery", route: "/(admin)/gallery", tint: "#DB2777", bgTint: "rgba(219,39,119,0.12)", icon: (c) => <ImageIcon size={20} color={c} /> },
+    { key: "alerts", label: "Alerts", route: "/(admin)/alerts", tint: "#EF4444", bgTint: "rgba(239,68,68,0.12)", icon: (c) => <AlertTriangle size={20} color={c} /> },
+    { key: "audit", label: "Audit Logs", route: "/(admin)/audit-logs", tint: "#64748B", bgTint: "rgba(100,116,139,0.14)", icon: (c) => <History size={20} color={c} /> },
+    { key: "access", label: "Access", route: "/(admin)/access-control", tint: "#059669", bgTint: "rgba(5,150,105,0.12)", icon: (c) => <ShieldCheck size={20} color={c} /> },
+    { key: "settings", label: "Settings", route: "/(admin)/settings", tint: "#475569", bgTint: "rgba(71,85,105,0.14)", icon: (c) => <Settings size={20} color={c} /> },
+  ];
 
   const approveStudentMut = useMutation({
     mutationFn: (id: string) => api.convertEnquiry(id, null),
@@ -120,42 +239,6 @@ export default function AdminDashboardScreen() {
           <NotificationBell />
         </View>
 
-        {/* Quick Actions — Admin AI, Student, Teacher, Fees, Notice + Live Requests */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
-          <MagneticButton style={[styles.quickPill, { backgroundColor: palette.primary, borderColor: palette.primary }]} onPress={() => router.push("/(admin)/ai-assistant")}>
-            <Sparkles size={15} color={colors.white} />
-            <Text style={[styles.quickText, { color: colors.white }]}>Admin AI</Text>
-          </MagneticButton>
-          <MagneticButton style={[styles.quickPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/(admin)/students/new")}>
-            <Plus size={15} color={palette.primary} />
-            <Text style={[styles.quickText, { color: palette.textPrimary }]}>+ Student</Text>
-          </MagneticButton>
-          <MagneticButton style={[styles.quickPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/(admin)/teachers")}>
-            <Users size={15} color={palette.secondary} />
-            <Text style={[styles.quickText, { color: palette.textPrimary }]}>Teacher</Text>
-          </MagneticButton>
-          <MagneticButton style={[styles.quickPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/(admin)/fees")}>
-            <IndianRupee size={15} color={palette.success} />
-            <Text style={[styles.quickText, { color: palette.textPrimary }]}>Fees</Text>
-          </MagneticButton>
-          <MagneticButton style={[styles.quickPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/(admin)/send-notification")}>
-            <Megaphone size={15} color={palette.accent} />
-            <Text style={[styles.quickText, { color: palette.textPrimary }]}>Notice</Text>
-          </MagneticButton>
-          <MagneticButton style={[styles.quickPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/(admin)/enquiries?tab=students" as never)}>
-            <UserPlus size={15} color={palette.secondary} />
-            <Text style={[styles.quickText, { color: palette.textPrimary }]}>
-              Student Req{pendingStudentRequests.length > 0 ? ` (${pendingStudentRequests.length})` : ""}
-            </Text>
-          </MagneticButton>
-          <MagneticButton style={[styles.quickPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/(admin)/enquiries?tab=teachers" as never)}>
-            <Users size={15} color={palette.secondary} />
-            <Text style={[styles.quickText, { color: palette.textPrimary }]}>
-              Teacher Req{pendingTeacherRequests.length > 0 ? ` (${pendingTeacherRequests.length})` : ""}
-            </Text>
-          </MagneticButton>
-        </ScrollView>
-
         <SkeletonHandoff
           loading={isLoading}
           skeleton={
@@ -205,6 +288,9 @@ export default function AdminDashboardScreen() {
                 <View style={{ height: 8, borderRadius: 4, width: `${Math.min(100, Math.max(0, data.today_attendance_pct))}%`, backgroundColor: "#FBBF24" }} />
               </View>
             </View>
+
+            {/* Floating Cube Quick Actions Dock (Left -> Right) */}
+            <FloatingCubeDock items={quickCubes} palette={palette} />
 
             <View style={styles.kpiSection}>
               <View style={styles.grid}>
@@ -403,9 +489,42 @@ const styles = StyleSheet.create({
   greeting: { fontSize: 20, fontWeight: "800", color: colors.textPrimary },
   sub: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   bellBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
-  quickRow: { gap: 8, paddingVertical: 4 },
-  quickPill: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radii.full, paddingHorizontal: 14, paddingVertical: 9 },
-  quickText: { fontSize: 13, fontWeight: "700", color: colors.primary },
+  cubeDockWrap: { overflow: "hidden", marginHorizontal: -spacing.lg, paddingVertical: 6 },
+  cubeTrack: { flexDirection: "row" },
+  cubeGroup: { flexDirection: "row" },
+  cubeCard: {
+    width: CUBE_SIZE,
+    height: CUBE_SIZE,
+    marginRight: CUBE_GAP,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderBottomWidth: 3.5,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 6,
+    gap: 7,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  cubeIconBox: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  cubeLabel: { fontSize: 11, fontWeight: "800", textAlign: "center" },
+  cubeBadge: {
+    position: "absolute",
+    top: 5,
+    right: 5,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: "#EF4444",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+    zIndex: 2,
+  },
+  cubeBadgeText: { color: colors.white, fontSize: 9.5, fontWeight: "900" },
   heroCard: { backgroundColor: "#0F2544", borderRadius: 22, padding: 18, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
   heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
   heroBadge: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.12)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full },
