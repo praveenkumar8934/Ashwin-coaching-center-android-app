@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -181,18 +181,31 @@ export default function EnquiriesScreen() {
       </ScrollView>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View style={styles.backdrop}>
-          <Card style={{ gap: 12 }}>
-            <Text style={styles.modalTitle}>New Enquiry</Text>
-            <TextInput style={styles.input} placeholder="Student name" placeholderTextColor={colors.textMuted} value={studentName} onChangeText={setStudentName} />
-            <TextInput style={styles.input} placeholder="10-digit mobile number" placeholderTextColor={colors.textMuted} keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(v) => setPhone(v.replace(/\D/g, ""))} />
-            <TextInput style={styles.input} placeholder="Target class/grade" placeholderTextColor={colors.textMuted} value={targetGrade} onChangeText={setTargetGrade} />
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
-              <PrimaryButton title="Save" loading={addMut.isPending} onPress={() => addMut.mutate({ student_name: studentName, phone, target_grade: targetGrade })} style={{ flex: 1 }} />
-            </View>
-          </Card>
-        </View>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 20 }} keyboardShouldPersistTaps="handled">
+            <Card style={{ gap: 12 }}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>New Enquiry</Text>
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Student name" placeholderTextColor={palette.textMuted} value={studentName} onChangeText={setStudentName} />
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="10-digit mobile number" placeholderTextColor={palette.textMuted} keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(v) => setPhone(v.replace(/\D/g, ""))} />
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Target class/grade" placeholderTextColor={palette.textMuted} value={targetGrade} onChangeText={setTargetGrade} />
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
+                <PrimaryButton
+                  title="Save"
+                  loading={addMut.isPending}
+                  onPress={() => {
+                    if (!studentName.trim() || phone.trim().length !== 10) {
+                      Alert.alert("Invalid Details", "Enter student name and a valid 10-digit mobile number.");
+                      return;
+                    }
+                    addMut.mutate({ student_name: studentName.trim(), phone: phone.trim(), target_grade: targetGrade.trim() });
+                  }}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </Card>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

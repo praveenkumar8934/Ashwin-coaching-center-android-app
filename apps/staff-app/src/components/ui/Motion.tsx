@@ -522,15 +522,58 @@ export function MagneticButton({
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
   }));
 
+  const flat = (StyleSheet.flatten(style) || {}) as ViewStyle;
+  const {
+    flex,
+    flexGrow,
+    flexShrink,
+    flexBasis,
+    alignSelf,
+    width,
+    minWidth,
+    maxWidth,
+    margin,
+    marginTop,
+    marginBottom,
+    marginLeft,
+    marginRight,
+    marginHorizontal,
+    marginVertical,
+    ...innerStyle
+  } = flat;
+  const outerStyle: ViewStyle = {
+    ...(flex !== undefined ? { flex } : {}),
+    ...(flexGrow !== undefined ? { flexGrow } : {}),
+    ...(flexShrink !== undefined ? { flexShrink } : {}),
+    ...(flexBasis !== undefined ? { flexBasis } : {}),
+    ...(alignSelf !== undefined ? { alignSelf } : {}),
+    ...(width !== undefined ? { width } : {}),
+    ...(minWidth !== undefined ? { minWidth } : {}),
+    ...(maxWidth !== undefined ? { maxWidth } : {}),
+    ...(margin !== undefined ? { margin } : {}),
+    ...(marginTop !== undefined ? { marginTop } : {}),
+    ...(marginBottom !== undefined ? { marginBottom } : {}),
+    ...(marginLeft !== undefined ? { marginLeft } : {}),
+    ...(marginRight !== undefined ? { marginRight } : {}),
+    ...(marginHorizontal !== undefined ? { marginHorizontal } : {}),
+    ...(marginVertical !== undefined ? { marginVertical } : {}),
+  };
+  const fillWidth =
+    flex !== undefined ||
+    flexGrow !== undefined ||
+    width !== undefined ||
+    alignSelf === "stretch";
+
   return (
     <Pressable
+      style={outerStyle}
       onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       onPress={onPress}
       disabled={disabled}
     >
-      <Animated.View style={[style, animStyle]}>{children}</Animated.View>
+      <Animated.View style={[innerStyle, fillWidth ? { width: "100%" } : null, animStyle]}>{children}</Animated.View>
     </Pressable>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -75,18 +75,31 @@ export default function BatchesScreen() {
       </ScrollView>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View style={styles.backdrop}>
-          <Card style={{ gap: 12 }}>
-            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Create Batch</Text>
-            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Batch name (e.g., Class 11 Science)" placeholderTextColor={palette.textMuted} value={name} onChangeText={setName} />
-            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Code (e.g., 11-SCI-A)" placeholderTextColor={palette.textMuted} autoCapitalize="characters" value={code} onChangeText={setCode} />
-            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Grade (e.g., Class 11)" placeholderTextColor={palette.textMuted} value={gradeName} onChangeText={setGradeName} />
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
-              <PrimaryButton title="Create" loading={addMut.isPending} onPress={() => addMut.mutate({ name, code, grade_name: gradeName, batch_type: "school_tuition" })} style={{ flex: 1 }} />
-            </View>
-          </Card>
-        </View>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 20 }} keyboardShouldPersistTaps="handled">
+            <Card style={{ gap: 12 }}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Create Batch</Text>
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Batch name (e.g., Class 11 Science)" placeholderTextColor={palette.textMuted} value={name} onChangeText={setName} />
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Code (e.g., 11-SCI-A)" placeholderTextColor={palette.textMuted} autoCapitalize="characters" value={code} onChangeText={setCode} />
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Grade (e.g., Class 11)" placeholderTextColor={palette.textMuted} value={gradeName} onChangeText={setGradeName} />
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
+                <PrimaryButton
+                  title="Create"
+                  loading={addMut.isPending}
+                  onPress={() => {
+                    if (!name.trim() || !code.trim() || !gradeName.trim()) {
+                      Alert.alert("Missing Details", "Please enter batch name, code, and grade.");
+                      return;
+                    }
+                    addMut.mutate({ name: name.trim(), code: code.trim(), grade_name: gradeName.trim(), batch_type: "school_tuition" });
+                  }}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </Card>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

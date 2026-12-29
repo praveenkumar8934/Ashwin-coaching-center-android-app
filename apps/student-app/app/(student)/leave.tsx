@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Linking, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Phone, Plus } from "lucide-react-native";
@@ -73,28 +73,41 @@ export default function StudentLeaveAndContactScreen() {
           data.map((lr) => (
             <Card key={lr.id} style={{ gap: 6 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={styles.dates}>{lr.from_date} → {lr.to_date}</Text>
+                <Text style={[styles.dates, { color: palette.textPrimary }]}>{lr.from_date} → {lr.to_date}</Text>
                 <Badge label={lr.status} tone={lr.status === "approved" ? "green" : lr.status === "rejected" ? "red" : "amber"} />
               </View>
-              <Text style={styles.reason}>{lr.reason}</Text>
+              <Text style={[styles.reason, { color: palette.textSecondary }]}>{lr.reason}</Text>
             </Card>
           ))
         )}
       </ScrollView>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View style={styles.backdrop}>
-          <Card style={{ gap: 12 }}>
-            <Text style={styles.modalTitle}>Request Leave</Text>
-            <TextInput style={styles.input} value={fromDate} onChangeText={setFromDate} placeholder="From (YYYY-MM-DD)" placeholderTextColor={colors.textMuted} />
-            <TextInput style={styles.input} value={toDate} onChangeText={setToDate} placeholder="To (YYYY-MM-DD)" placeholderTextColor={colors.textMuted} />
-            <TextInput style={[styles.input, { height: 84, textAlignVertical: "top", paddingTop: 10 }]} value={reason} onChangeText={setReason} multiline placeholder="Reason…" placeholderTextColor={colors.textMuted} />
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
-              <PrimaryButton title="Submit" loading={submitMut.isPending} onPress={() => submitMut.mutate({ from_date: fromDate, to_date: toDate, reason })} style={{ flex: 1 }} />
-            </View>
-          </Card>
-        </View>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 20 }} keyboardShouldPersistTaps="handled">
+            <Card style={{ gap: 12 }}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Request Leave</Text>
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={fromDate} onChangeText={setFromDate} placeholder="From (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} />
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={toDate} onChangeText={setToDate} placeholder="To (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} />
+              <TextInput style={[styles.input, { height: 84, textAlignVertical: "top", paddingTop: 10, borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={reason} onChangeText={setReason} multiline placeholder="Reason…" placeholderTextColor={palette.textMuted} />
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
+                <PrimaryButton
+                  title="Submit"
+                  loading={submitMut.isPending}
+                  onPress={() => {
+                    if (!reason.trim()) {
+                      Alert.alert("Missing Reason", "Please enter a reason for leave.");
+                      return;
+                    }
+                    submitMut.mutate({ from_date: fromDate.trim(), to_date: toDate.trim(), reason: reason.trim() });
+                  }}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </Card>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
