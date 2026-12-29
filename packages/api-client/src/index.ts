@@ -9,6 +9,7 @@ import type {
   ApiErrorDetail,
   ApiErrorEnvelope,
   AppConfig,
+  AtRiskStudentItem,
   AttendanceMarkResult,
   AttendanceStatus,
   AuditLogItem,
@@ -32,6 +33,7 @@ import type {
   NotificationPreferences,
   OfflinePaymentResult,
   OnlineOrderResponse,
+  ParentWeeklyReport,
   SendNotificationPayload,
   TeacherRequestItem,
   OtpRequestResponse,
@@ -40,9 +42,12 @@ import type {
   PracticeQuizDetail,
   PracticeQuizSummary,
   QuizAttemptResult,
+  QuizLeaderboardEntry,
   ReceiptDetail,
+  ReferralCouponItem,
   StudentAttendanceDetail,
   StudentDashboardData,
+  StudentReferralInfo,
   StudentDetail,
   StudentDoubtItem,
   StudentExamsAndResultsResponse,
@@ -609,10 +614,13 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       unwrap<PracticeQuizDetail>(client.get(`/api/v1/quizzes/${quizId}`)),
     submitQuizAttempt: (quizId: string, answers: Record<string, number>) =>
       unwrap<QuizAttemptResult>(client.post(`/api/v1/quizzes/${quizId}/attempt`, { answers })),
+    getQuizLeaderboard: (quizId: string) =>
+      unwrap<QuizLeaderboardEntry[]>(client.get(`/api/v1/quizzes/${quizId}/leaderboard`)),
     listStudentDoubts: (studentId: string) =>
       unwrap<StudentDoubtItem[]>(client.get(`/api/v1/doubts/student/${studentId}`)),
-    createStudentDoubt: (payload: { subject_name: string; question: string }) =>
+    createStudentDoubt: (payload: { subject_name: string; question: string; attachment_url?: string | null }) =>
       unwrap<StudentDoubtItem>(client.post("/api/v1/doubts", payload)),
+    getStudentReferral: () => unwrap<StudentReferralInfo>(client.get("/api/v1/student/referral")),
 
     // Advanced Admin & Teacher Operations
     listExpenses: () => unwrap<{ total_paise: number; items: ExpenseItem[] }>(client.get("/api/v1/expenses")),
@@ -659,8 +667,13 @@ export function createCoachingApiClient(config: ApiClientConfig) {
     }) => unwrap<{ id: string }>(client.post("/api/v1/materials", payload)),
 
     manageDoubts: () => unwrap<ManagedDoubtItem[]>(client.get("/api/v1/doubts/manage")),
-    answerDoubt: (doubtId: string, answer: string) =>
-      unwrap<{ id: string; status: string }>(client.patch(`/api/v1/doubts/${doubtId}/answer`, { answer })),
+    answerDoubt: (doubtId: string, answer: string, answerAttachmentUrl?: string | null) =>
+      unwrap<{ id: string; status: string }>(
+        client.patch(`/api/v1/doubts/${doubtId}/answer`, {
+          answer,
+          ...(answerAttachmentUrl ? { answer_attachment_url: answerAttachmentUrl } : {}),
+        })
+      ),
 
     listSyllabus: (batchId?: string) =>
       unwrap<SyllabusTopicItem[]>(
@@ -758,6 +771,29 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       ),
     updateInstituteSettings: (payload: { name?: string; support_phone?: string; email?: string | null; address?: string; attendance_mode?: "session" | "daily" }) =>
       unwrap<{ updated: boolean; name: string }>(client.patch("/api/v1/admin/settings", payload)),
+
+    qrAttendanceCheckin: (qrPayload: string) =>
+      unwrap<{ student_id: string; student_name: string; admission_number: string; status: string; attendance_date: string }>(
+        client.post("/api/v1/attendance/qr-checkin", { qr_payload: qrPayload })
+      ),
+    uploadFile: (formData: FormData, folder = "doubts") => {
+      formData.append("folder", folder);
+      return unwrap<{ url: string; key: string; content_type: string; bytes: number }>(
+        client.post("/api/v1/storage/upload", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        })
+      );
+    },
+    getAtRiskStudents: () => unwrap<AtRiskStudentItem[]>(client.get("/api/v1/dashboard/at-risk-students")),
+    getParentWeeklyReport: (studentId: string) =>
+      unwrap<ParentWeeklyReport>(client.get(`/api/v1/dashboard/parent/weekly-report/${studentId}`)),
+    listCoupons: () => unwrap<ReferralCouponItem[]>(client.get("/api/v1/admin/coupons")),
+    createCoupon: (payload: { code: string; discount_percent: number; max_discount_paise?: number }) =>
+      unwrap<ReferralCouponItem>(client.post("/api/v1/admin/coupons", payload)),
+    applyCouponToInvoice: (payload: { invoice_id: string; code: string }) =>
+      unwrap<{ invoice_id: string; code: string; discount_applied_paise: number; new_balance_paise: number }>(
+        client.post("/api/v1/fees/apply-coupon", payload)
+      ),
   };
 }
 

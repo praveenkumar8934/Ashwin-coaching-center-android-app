@@ -19,7 +19,13 @@ from app.seed import bootstrap_neon
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    from sqlalchemy import text
+
     Base.metadata.create_all(bind=engine)
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE student_doubts ADD COLUMN IF NOT EXISTS attachment_url VARCHAR(500)"))
+            conn.execute(text("ALTER TABLE student_doubts ADD COLUMN IF NOT EXISTS answer_attachment_url VARCHAR(500)"))
     db = SessionLocal()
     try:
         bootstrap_neon(db)

@@ -28,6 +28,7 @@ from app.models import (
     Notification,
     Payment,
     Receipt,
+    ReferralCoupon,
     Student,
     StudentGuardian,
 )
@@ -613,6 +614,113 @@ def get_collection_report(
                 }
                 for p, st, r in recent_rows
             ],
+        },
+        request,
+    )
+
+
+class CouponCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=3, max_length=24)
+    discount_percent: int = Field(ge=1, le=90)
+    max_discount_paise: int = Field(default=100000, ge=100)
+
+
+class ApplyCouponPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    invoice_id: str
+    code: str = Field(min_length=3, max_length=24)
+
+
+@router.get("/admin/coupons")
+def list_coupons(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(select(ReferralCoupon).order_by(ReferralCoupon.created_at.desc()).limit(50)).all()
+    return ok(
+        [
+            {
+                "id": c.id,
+                "code": c.code,
+                "discount_percent": c.discount_percent,
+                "max_discount_paise": c.max_discount_paise,
+                "used_count": c.used_count,
+                "is_active": c.is_active,
+            }
+            for c in rows
+        ],
+        request,
+    )
+
+
+@router.post("/admin/coupons", status_code=201)
+def create_coupon(
+    payload: CouponCreatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    clean_code = payload.code.strip().upper()
+    if db.scalar(select(ReferralCoupon).where(ReferralCoupon.code == clean_code)):
+        raise AppError(409, "COUPON_EXISTS", "A coupon with this code already exists.")
+    c = ReferralCoupon(
+        code=clean_code,
+        discount_percent=payload.discount_percent,
+        max_discount_paise=payload.max_discount_paise,
+        is_active=True,
+    )
+    db.add(c)
+    db.commit()
+    return ok(
+        {
+            "id": c.id,
+            "code": c.code,
+            "discount_percent": c.discount_percent,
+            "max_discount_paise": c.max_discount_paise,
+            "used_count": c.used_count,
+            "is_active": c.is_active,
+        },
+        request,
+    )
+
+
+@router.post("/fees/apply-coupon")
+def apply_coupon_to_invoice(
+    payload: ApplyCouponPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
+    db: Session = Depends(get_db),
+):
+    inv = db.get(FeeInvoice, payload.invoice_id)
+    if not inv:
+        raise AppError(404, "INVOICE_NOT_FOUND", "Invoice not found.")
+    if inv.status in ("paid", "waived"):
+        raise AppError(400, "INVOICE_CLOSED", "Cannot apply coupon to a paid or waived invoice.")
+
+    clean_code = payload.code.strip().upper()
+    coupon = db.scalar(select(ReferralCoupon).where(ReferralCoupon.code == clean_code, ReferralCoupon.is_active.is_(True)))
+    if not coupon:
+        raise AppError(404, "COUPON_INVALID", "Coupon code is invalid or inactive.")
+
+    discount = min(int(inv.balance_paise * (coupon.discount_percent / 100.0)), coupon.max_discount_paise, inv.balance_paise)
+    if discount <= 0:
+        raise AppError(400, "NO_DISCOUNT", "No discount applicable to this invoice.")
+
+    inv.discount_paise += discount
+    inv.balance_paise = max(0, inv.balance_paise - discount)
+    if inv.balance_paise == 0:
+        inv.status = "paid"
+    coupon.used_count += 1
+    write_audit(db, action="fees.coupon_applied", entity_type="fee_invoice", entity_id=inv.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
+    db.commit()
+    return ok(
+        {
+            "invoice_id": inv.id,
+            "code": coupon.code,
+            "discount_applied_paise": discount,
+            "new_balance_paise": inv.balance_paise,
         },
         request,
     )

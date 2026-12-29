@@ -20,6 +20,10 @@ export default function TeacherDashboardScreen() {
     queryKey: ["dashboard", "teacher"],
     queryFn: api.getTeacherDashboard,
   });
+  const { data: atRisk } = useQuery({
+    queryKey: ["at-risk-students"],
+    queryFn: api.getAtRiskStudents,
+  });
 
   const { data: drafts } = useQuery({
     queryKey: ["pending-attendance-drafts"],
@@ -107,6 +111,23 @@ export default function TeacherDashboardScreen() {
                 ))
               )}
             </Card>
+
+            {atRisk && atRisk.length > 0 ? (
+              <>
+                <Text style={styles.sectionTitle}>Attention Needed ({atRisk.length})</Text>
+                <Card>
+                  {atRisk.slice(0, 4).map((st, idx) => (
+                    <View key={st.student_id} style={[styles.row, idx > 0 && styles.rowBorder]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowTitle}>{st.full_name}</Text>
+                        <Text style={styles.rowSub}>{st.batch_name} · {st.reasons.join(" · ")}</Text>
+                      </View>
+                      <Badge label="At Risk" tone="red" />
+                    </View>
+                  ))}
+                </Card>
+              </>
+            ) : null}
 
             <Text style={styles.sectionTitle}>{t("assignedBatches")}</Text>
             <Card>

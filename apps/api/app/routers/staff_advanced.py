@@ -94,6 +94,7 @@ class MaterialCreatePayload(BaseModel):
 class DoubtAnswerPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     answer: str = Field(min_length=3, max_length=2000)
+    answer_attachment_url: str | None = Field(default=None, max_length=500)
 
 
 class SyllabusCreatePayload(BaseModel):
@@ -630,7 +631,9 @@ def manage_doubts(
                 "student_name": st.full_name,
                 "subject_name": d.subject_name,
                 "question": d.question,
+                "attachment_url": d.attachment_url,
                 "answer": d.answer,
+                "answer_attachment_url": d.answer_attachment_url,
                 "answered_by_name": d.answered_by_name,
                 "status": d.status,
                 "created_at": d.created_at.isoformat().replace("+00:00", "Z"),
@@ -654,6 +657,8 @@ def answer_doubt(
     if not d:
         raise AppError(404, "DOUBT_NOT_FOUND", "Doubt not found.")
     d.answer = payload.answer.strip()
+    if payload.answer_attachment_url is not None:
+        d.answer_attachment_url = payload.answer_attachment_url.strip() or None
     d.answered_by_name = ctx.user.full_name
     d.status = "answered"
 

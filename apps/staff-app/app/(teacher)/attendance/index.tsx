@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CloudOff, CloudUpload, Layers, Trash2 } from "lucide-react-native";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, CloudOff, CloudUpload, Layers, QrCode, Trash2 } from "lucide-react-native";
 import { api } from "@/services/api";
 import { listPendingAttendanceDrafts, removePendingAttendanceDraft } from "@/services/storage/sqlite";
 import { syncPendingAttendanceDrafts } from "@/services/sync/attendanceSync";
@@ -16,6 +16,17 @@ export default function TeacherAttendanceHubScreen() {
   const qc = useQueryClient();
   const palette = useThemeColors();
   const [syncing, setSyncing] = useState(false);
+  const [qrInput, setQrInput] = useState("");
+
+  const qrMut = useMutation({
+    mutationFn: () => api.qrAttendanceCheckin(qrInput.trim()),
+    onSuccess: (res) => {
+      setQrInput("");
+      void qc.invalidateQueries({ queryKey: ["dashboard", "teacher"] });
+      Alert.alert("Marked Present!", `${res.student_name} (${res.admission_number}) checked in for ${res.attendance_date}.`);
+    },
+    onError: (e) => Alert.alert("Check-in Failed", (e as Error).message),
+  });
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["dashboard", "teacher"],
@@ -64,6 +75,43 @@ export default function TeacherAttendanceHubScreen() {
       >
         <Text style={[styles.title, { color: palette.textPrimary }]}>Attendance Register</Text>
         <Text style={[styles.sub, { color: palette.textSecondary }]}>Select an assigned batch for 1-tap attendance marking</Text>
+
+        <Card style={{ gap: 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <QrCode size={18} color={palette.primary} />
+            <Text style={{ fontSize: 14, fontWeight: "800", color: palette.textPrimary }}>QR / ID Quick Check-In (2s)</Text>
+          </View>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <TextInput
+              style={{
+                flex: 1,
+                height: 42,
+                borderWidth: 1,
+                borderColor: palette.border,
+                borderRadius: radii.md,
+                paddingHorizontal: 10,
+                color: palette.textPrimary,
+                backgroundColor: palette.surfaceAlt,
+              }}
+              placeholder="Admission No. or QR code (ACC-STU:...)"
+              placeholderTextColor={palette.textMuted}
+              autoCapitalize="characters"
+              value={qrInput}
+              onChangeText={setQrInput}
+            />
+            <PrimaryButton
+              title="Mark"
+              loading={qrMut.isPending}
+              onPress={() => {
+                if (!qrInput.trim()) {
+                  Alert.alert("Enter ID", "Enter student admission number or QR payload.");
+                  return;
+                }
+                qrMut.mutate();
+              }}
+            />
+          </View>
+        </Card>
 
         {drafts && drafts.length > 0 ? (
           <Card style={styles.offlineCard}>

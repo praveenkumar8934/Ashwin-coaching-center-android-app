@@ -45,6 +45,10 @@ export default function AdminDashboardScreen() {
     queryFn: () => api.listTeacherRequests(),
     refetchInterval: 45_000,
   });
+  const { data: atRisk } = useQuery({
+    queryKey: ["at-risk-students"],
+    queryFn: api.getAtRiskStudents,
+  });
 
   const pendingStudentRequests = (enquiries ?? []).filter((e) => e.status === "pending_approval");
   const pendingTeacherRequests = (teacherReqs ?? []).filter((tr) => tr.status === "pending_approval");
@@ -240,6 +244,29 @@ export default function AdminDashboardScreen() {
                 ))
               )}
             </Card>
+
+            {atRisk && atRisk.length > 0 ? (
+              <>
+                <View style={styles.sectionHeader}>
+                  <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Attention Needed ({atRisk.length})</Text>
+                </View>
+                <Card>
+                  {atRisk.slice(0, 4).map((st, idx) => (
+                    <TouchableOpacity
+                      key={st.student_id}
+                      style={[styles.reqRow, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}
+                      onPress={() => router.push(`/(admin)/students/${st.student_id}`)}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{st.full_name}</Text>
+                        <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{st.batch_name} · {st.reasons.join(" · ")}</Text>
+                      </View>
+                      <Badge label="At Risk" tone="red" />
+                    </TouchableOpacity>
+                  ))}
+                </Card>
+              </>
+            ) : null}
 
             {/* Real-time Teacher Requests */}
             <View style={styles.sectionHeader}>

@@ -469,7 +469,9 @@ class StudentDoubt(Base):
     student_id: Mapped[str] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
     subject_name: Mapped[str] = mapped_column(String(80), nullable=False)
     question: Mapped[str] = mapped_column(Text, nullable=False)
+    attachment_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    answer_attachment_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     answered_by_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)  # open | answered
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -645,4 +647,17 @@ class FeeStructure(Base):
     amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     late_fee_paise: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     discount_paise: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class ReferralCoupon(Base):
+    __tablename__ = "referral_coupons"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False, index=True)
+    discount_percent: Mapped[int] = mapped_column(SmallInteger, default=10, nullable=False)
+    max_discount_paise: Mapped[int] = mapped_column(Integer, default=100000, nullable=False)
+    referrer_student_id: Mapped[str | None] = mapped_column(ForeignKey("students.id", ondelete="SET NULL"), nullable=True)
+    used_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

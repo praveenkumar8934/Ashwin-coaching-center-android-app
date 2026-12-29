@@ -3,7 +3,7 @@ import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, BellRing, CreditCard, IndianRupee, Layers, Plus, RotateCcw, Smartphone, Trash2, X } from "lucide-react-native";
+import { Banknote, BellRing, CreditCard, IndianRupee, Layers, Plus, RotateCcw, Smartphone, Tag, Trash2, X } from "lucide-react-native";
 import { formatDateIST, formatINR } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
@@ -27,6 +27,9 @@ export default function AdminFeesReportScreen() {
   const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
   const [batchAmount, setBatchAmount] = useState("3500");
   const [discount, setDiscount] = useState("0");
+  const [couponModal, setCouponModal] = useState(false);
+  const [cpCode, setCpCode] = useState("");
+  const [cpPct, setCpPct] = useState("10");
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["collection-report"],
@@ -34,6 +37,18 @@ export default function AdminFeesReportScreen() {
   });
   const { data: structures } = useQuery({ queryKey: ["fee-structures"], queryFn: api.listFeeStructures });
   const { data: batches } = useQuery({ queryKey: ["batches"], queryFn: api.listBatches });
+  const { data: coupons } = useQuery({ queryKey: ["admin-coupons"], queryFn: api.listCoupons });
+
+  const createCouponMut = useMutation({
+    mutationFn: () => api.createCoupon({ code: cpCode.trim().toUpperCase(), discount_percent: Math.min(90, Math.max(1, Number(cpPct) || 10)) }),
+    onSuccess: () => {
+      setCouponModal(false);
+      setCpCode("");
+      void qc.invalidateQueries({ queryKey: ["admin-coupons"] });
+      Alert.alert("Coupon Created", "Discount coupon is now active.");
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
 
   const createStructMut = useMutation({
     mutationFn: () =>
@@ -115,6 +130,10 @@ export default function AdminFeesReportScreen() {
             <BellRing size={14} color="#92400E" />
             <Text style={[styles.actionText, { color: "#92400E" }]}>Send Due Reminders</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={[styles.actionChip, { backgroundColor: palette.primaryLight }]} onPress={() => setCouponModal(true)}>
+            <Tag size={14} color={palette.primary} />
+            <Text style={[styles.actionText, { color: palette.primary }]}>New Coupon</Text>
+          </TouchableOpacity>
         </ScrollView>
 
         {isLoading ? (
@@ -131,6 +150,23 @@ export default function AdminFeesReportScreen() {
               <KpiTile label="Online (UPI/Card)" value={formatINR(data.online_total_paise, { compact: true })} icon={<Smartphone size={16} color={colors.secondary} />} tone="blue" />
               <KpiTile label="Offline (Cash/Bank)" value={formatINR(data.offline_total_paise, { compact: true })} icon={<Banknote size={16} color={colors.primary} />} tone="navy" />
             </View>
+
+            {coupons && coupons.length > 0 ? (
+              <>
+                <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Referral & Discount Coupons</Text>
+                <Card style={{ gap: 8 }}>
+                  {coupons.slice(0, 6).map((cp, idx) => (
+                    <View key={cp.id} style={[styles.row, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{cp.code}</Text>
+                        <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{cp.discount_percent}% OFF · Used {cp.used_count} time(s)</Text>
+                      </View>
+                      <Badge label={cp.is_active ? "ACTIVE" : "OFF"} tone={cp.is_active ? "green" : "red"} />
+                    </View>
+                  ))}
+                </Card>
+              </>
+            ) : null}
 
             <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Fee Structures</Text>
             <Card style={{ gap: 8 }}>
@@ -236,6 +272,19 @@ export default function AdminFeesReportScreen() {
             <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Discount / Scholarship (₹)" keyboardType="numeric" value={discount} onChangeText={setDiscount} />
             <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Due Date (YYYY-MM-DD)" value={dueDate} onChangeText={setDueDate} />
             <PrimaryButton title="Issue Batch Invoices" loading={assignBatchMut.isPending} onPress={() => assignBatchMut.mutate()} />
+          </Card>
+        </View>
+      </Modal>
+      <Modal visible={couponModal} transparent animationType="slide" onRequestClose={() => setCouponModal(false)}>
+        <View style={styles.backdrop}>
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Create Discount Coupon</Text>
+              <TouchableOpacity onPress={() => setCouponModal(false)}><X size={20} color={palette.textMuted} /></TouchableOpacity>
+            </View>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Coupon Code (e.g., MERIT20)" placeholderTextColor={palette.textMuted} autoCapitalize="characters" value={cpCode} onChangeText={setCpCode} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Discount % (e.g., 15)" placeholderTextColor={palette.textMuted} keyboardType="numeric" value={cpPct} onChangeText={setCpPct} />
+            <PrimaryButton title="Create Coupon" loading={createCouponMut.isPending} onPress={() => createCouponMut.mutate()} />
           </Card>
         </View>
       </Modal>

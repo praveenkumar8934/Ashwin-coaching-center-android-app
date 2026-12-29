@@ -598,6 +598,8 @@ export interface QuizAttemptResult {
   score: number;
   total_questions: number;
   accuracy_pct: number;
+  rank?: number;
+  total_participants?: number;
   review: Array<{
     question_id: string;
     question_text: string;
@@ -608,11 +610,22 @@ export interface QuizAttemptResult {
   }>;
 }
 
+export interface QuizLeaderboardEntry {
+  rank: number;
+  student_id: string;
+  student_name: string;
+  score: number;
+  total_questions: number;
+  accuracy_pct: number;
+}
+
 export interface StudentDoubtItem {
   id: string;
   subject_name: string;
   question: string;
+  attachment_url?: string | null;
   answer: string | null;
+  answer_attachment_url?: string | null;
   answered_by_name: string | null;
   status: "open" | "answered";
   created_at: string;
@@ -681,10 +694,54 @@ export interface ManagedDoubtItem {
   student_name: string;
   subject_name: string;
   question: string;
+  attachment_url?: string | null;
   answer: string | null;
+  answer_attachment_url?: string | null;
   answered_by_name: string | null;
   status: "open" | "answered";
   created_at: string;
+}
+
+export interface AtRiskStudentItem {
+  student_id: string;
+  full_name: string;
+  admission_number: string;
+  batch_name: string;
+  attendance_pct: number;
+  pending_homework_count: number;
+  reasons: string[];
+}
+
+export interface ParentWeeklyReport {
+  student_id: string;
+  student_name: string;
+  batch_name: string;
+  week_range: string;
+  weekly_present_days: number;
+  weekly_total_days: number;
+  weekly_attendance_pct: number;
+  homework_completed: number;
+  homework_total: number;
+  latest_exam_title: string | null;
+  latest_exam_score: string | null;
+  pending_fee_paise: number;
+}
+
+export interface ReferralCouponItem {
+  id: string;
+  code: string;
+  discount_percent: number;
+  max_discount_paise: number;
+  used_count: number;
+  is_active: boolean;
+}
+
+export interface StudentReferralInfo {
+  code: string;
+  discount_percent: number;
+  max_discount_paise: number;
+  used_count: number;
+  is_active: boolean;
 }
 
 export interface SyllabusTopicItem {

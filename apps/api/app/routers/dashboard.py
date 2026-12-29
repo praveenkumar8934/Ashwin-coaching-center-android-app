@@ -410,3 +410,181 @@ def parent_dashboard(
         },
         request,
     )
+
+
+@router.get("/at-risk-students")
+def at_risk_students(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    stmt = select(Student).where(Student.status == "active")
+    if ctx.role_code == "teacher":
+        staff = db.scalar(select(StaffProfile).where(StaffProfile.user_id == ctx.user.id))
+        if not staff:
+            return ok([], request)
+        b1 = list(db.scalars(select(Batch.id).where(Batch.primary_teacher_id == staff.id)).all())
+        b2 = list(db.scalars(select(BatchSubject.batch_id).where(BatchSubject.teacher_staff_id == staff.id)).all())
+        bids = list(set(b1 + b2))
+        if not bids:
+            return ok([], request)
+        stmt = stmt.where(Student.batch_id.in_(bids))
+
+    students = db.scalars(stmt.order_by(Student.full_name.asc()).limit(100)).all()
+    at_risk = []
+    for st in students:
+        total_att = db.scalar(select(func.count(StudentAttendance.id)).where(StudentAttendance.student_id == st.id)) or 0
+        present_att = (
+            db.scalar(
+                select(func.count(StudentAttendance.id)).where(
+                    StudentAttendance.student_id == st.id,
+                    StudentAttendance.status.in_(["present", "late"]),
+                )
+            )
+            or 0
+        )
+        att_pct = round((present_att / total_att) * 100, 1) if total_att > 0 else 100.0
+
+        pending_hw = 0
+        if st.batch_id:
+            hw_ids = list(
+                db.scalars(
+                    select(HomeworkAssignment.id).where(
+                        HomeworkAssignment.batch_id == st.batch_id,
+                        HomeworkAssignment.status == "published",
+                    )
+                ).all()
+            )
+            if hw_ids:
+                submitted = (
+                    db.scalar(
+                        select(func.count(HomeworkSubmission.id)).where(
+                            HomeworkSubmission.student_id == st.id,
+                            HomeworkSubmission.homework_id.in_(hw_ids),
+                        )
+                    )
+                    or 0
+                )
+                pending_hw = max(0, len(hw_ids) - int(submitted))
+
+        reasons = []
+        if total_att >= 3 and att_pct < 75.0:
+            reasons.append(f"Low Attendance ({att_pct}%)")
+        if pending_hw >= 2:
+            reasons.append(f"{pending_hw} Pending Homework")
+        if reasons:
+            batch = db.get(Batch, st.batch_id) if st.batch_id else None
+            at_risk.append(
+                {
+                    "student_id": st.id,
+                    "full_name": st.full_name,
+                    "admission_number": st.admission_number,
+                    "batch_name": batch.name if batch else "Unassigned",
+                    "attendance_pct": att_pct,
+                    "pending_homework_count": pending_hw,
+                    "reasons": reasons,
+                }
+            )
+    return ok(at_risk, request)
+
+
+@router.get("/parent/weekly-report/{student_id}")
+def parent_weekly_report(
+    student_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("parent", "student", "admin", "owner")),
+    db: Session = Depends(get_db),
+):
+    from datetime import timedelta
+
+    if ctx.role_code == "parent":
+        allowed_ids = {c["id"] for c in get_linked_children(db, ctx.user.id)}
+        if student_id not in allowed_ids:
+            raise AppError(403, "CHILD_ACCESS_DENIED", "You can only access children linked to your account.")
+    st = db.get(Student, student_id)
+    if not st:
+        raise AppError(404, "STUDENT_NOT_FOUND", "Student not found.")
+    if ctx.role_code == "student" and st.user_id != ctx.user.id:
+        raise AppError(403, "PERMISSION_DENIED", "Access denied.")
+
+    week_start = date.today() - timedelta(days=7)
+    week_att_total = (
+        db.scalar(
+            select(func.count(StudentAttendance.id)).where(
+                StudentAttendance.student_id == st.id,
+                StudentAttendance.attendance_date >= week_start,
+            )
+        )
+        or 0
+    )
+    week_att_present = (
+        db.scalar(
+            select(func.count(StudentAttendance.id)).where(
+                StudentAttendance.student_id == st.id,
+                StudentAttendance.attendance_date >= week_start,
+                StudentAttendance.status.in_(["present", "late"]),
+            )
+        )
+        or 0
+    )
+    week_att_pct = round((week_att_present / week_att_total) * 100, 1) if week_att_total > 0 else 100.0
+
+    hw_total = 0
+    hw_done = 0
+    if st.batch_id:
+        hw_ids = list(
+            db.scalars(
+                select(HomeworkAssignment.id).where(
+                    HomeworkAssignment.batch_id == st.batch_id,
+                    HomeworkAssignment.status == "published",
+                )
+            ).all()
+        )
+        hw_total = len(hw_ids)
+        if hw_ids:
+            hw_done = (
+                db.scalar(
+                    select(func.count(HomeworkSubmission.id)).where(
+                        HomeworkSubmission.student_id == st.id,
+                        HomeworkSubmission.homework_id.in_(hw_ids),
+                    )
+                )
+                or 0
+            )
+
+    latest_exam = db.execute(
+        select(ExamResult, Exam)
+        .join(Exam, Exam.id == ExamResult.exam_id)
+        .where(ExamResult.student_id == st.id, Exam.is_published.is_(True))
+        .order_by(Exam.exam_date.desc())
+        .limit(1)
+    ).first()
+
+    pending_fee = (
+        db.scalar(
+            select(func.coalesce(func.sum(FeeInvoice.balance_paise), 0)).where(
+                FeeInvoice.student_id == st.id,
+                FeeInvoice.status.in_(["issued", "partially_paid", "overdue"]),
+            )
+        )
+        or 0
+    )
+    batch = db.get(Batch, st.batch_id) if st.batch_id else None
+
+    return ok(
+        {
+            "student_id": st.id,
+            "student_name": st.full_name,
+            "batch_name": batch.name if batch else "Unassigned",
+            "week_range": f"{week_start.isoformat()} to {date.today().isoformat()}",
+            "weekly_present_days": int(week_att_present),
+            "weekly_total_days": int(week_att_total),
+            "weekly_attendance_pct": week_att_pct,
+            "homework_completed": int(hw_done),
+            "homework_total": int(hw_total),
+            "latest_exam_title": latest_exam[1].title if latest_exam else None,
+            "latest_exam_score": f"{float(latest_exam[0].marks_obtained):g}/{float(latest_exam[1].max_marks):g}" if latest_exam else None,
+            "pending_fee_paise": int(pending_fee),
+        },
+        request,
+    )

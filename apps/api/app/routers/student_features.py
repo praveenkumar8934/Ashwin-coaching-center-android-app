@@ -17,6 +17,7 @@ from app.models import (
     PracticeQuiz,
     QuizAttempt,
     QuizQuestion,
+    ReferralCoupon,
     Student,
     StudentDoubt,
     StudyMaterial,
@@ -41,6 +42,7 @@ class DoubtCreatePayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     subject_name: str = Field(min_length=2, max_length=80)
     question: str = Field(min_length=5, max_length=1500)
+    attachment_url: str | None = Field(default=None, max_length=500)
 
 
 # ---------------------------------------------------------------------------
@@ -309,16 +311,66 @@ def submit_quiz_attempt(
     db.add(attempt)
     db.commit()
 
+    all_attempts = db.scalars(
+        select(QuizAttempt).where(QuizAttempt.quiz_id == quiz.id).order_by(QuizAttempt.score.desc(), QuizAttempt.submitted_at.asc())
+    ).all()
+    best_by_student: dict[str, int] = {}
+    for att in all_attempts:
+        if att.student_id not in best_by_student or att.score > best_by_student[att.student_id]:
+            best_by_student[att.student_id] = att.score
+    sorted_scores = sorted(best_by_student.values(), reverse=True)
+    my_best = best_by_student.get(student.id, score)
+    rank = sorted_scores.index(my_best) + 1 if my_best in sorted_scores else 1
+
     return ok(
         {
             "attempt_id": attempt.id,
             "score": score,
             "total_questions": len(questions),
             "accuracy_pct": round((score / len(questions)) * 100, 1),
+            "rank": rank,
+            "total_participants": len(sorted_scores),
             "review": review,
         },
         request,
     )
+
+
+@router.get("/quizzes/{quiz_id}/leaderboard")
+def get_quiz_leaderboard(
+    quiz_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    quiz = db.get(PracticeQuiz, quiz_id)
+    if not quiz:
+        raise AppError(404, "QUIZ_NOT_FOUND", "Quiz not found.")
+    rows = db.execute(
+        select(QuizAttempt, Student)
+        .join(Student, Student.id == QuizAttempt.student_id)
+        .where(QuizAttempt.quiz_id == quiz.id)
+        .order_by(QuizAttempt.score.desc(), QuizAttempt.submitted_at.asc())
+    ).all()
+    seen: set[str] = set()
+    leaders = []
+    for att, st in rows:
+        if st.id in seen:
+            continue
+        seen.add(st.id)
+        leaders.append(
+            {
+                "rank": len(leaders) + 1,
+                "student_id": st.id,
+                "student_name": st.full_name,
+                "score": att.score,
+                "total_questions": att.total_questions,
+                "accuracy_pct": round((att.score / max(att.total_questions, 1)) * 100, 1),
+            }
+        )
+        if len(leaders) >= 10:
+            break
+    return ok(leaders, request)
 
 
 # ---------------------------------------------------------------------------
@@ -344,7 +396,9 @@ def list_student_doubts(
                 "id": d.id,
                 "subject_name": d.subject_name,
                 "question": d.question,
+                "attachment_url": d.attachment_url,
                 "answer": d.answer,
+                "answer_attachment_url": d.answer_attachment_url,
                 "answered_by_name": d.answered_by_name,
                 "status": d.status,
                 "created_at": d.created_at.isoformat().replace("+00:00", "Z"),
@@ -370,6 +424,7 @@ def create_doubt(
         student_id=student.id,
         subject_name=payload.subject_name.strip(),
         question=payload.question.strip(),
+        attachment_url=payload.attachment_url.strip() if payload.attachment_url else None,
         status="open",
     )
     db.add(d)
@@ -395,7 +450,9 @@ def create_doubt(
             "id": d.id,
             "subject_name": d.subject_name,
             "question": d.question,
+            "attachment_url": d.attachment_url,
             "answer": None,
+            "answer_attachment_url": None,
             "answered_by_name": None,
             "status": d.status,
             "created_at": d.created_at.isoformat().replace("+00:00", "Z"),
@@ -436,3 +493,40 @@ def student_ai_assistant_chat(
         history=[{"role": h.role, "content": h.content} for h in payload.history],
     )
     return ok(result, request)
+
+
+@router.get("/student/referral")
+def get_student_referral(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("student")),
+    db: Session = Depends(get_db),
+):
+    student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+    if not student:
+        raise AppError(403, "ADMISSION_REQUIRED", "Join a batch to unlock your referral code.")
+    coupon = db.scalar(select(ReferralCoupon).where(ReferralCoupon.referrer_student_id == student.id))
+    if not coupon:
+        suffix = "".join(ch for ch in student.admission_number.upper() if ch.isalnum())[-6:] or student.id[:6].upper()
+        code = f"ASH{suffix}"
+        if db.scalar(select(ReferralCoupon).where(ReferralCoupon.code == code)):
+            code = f"ASH{student.id[:6].upper()}"
+        coupon = ReferralCoupon(
+            code=code,
+            discount_percent=10,
+            max_discount_paise=100000,
+            referrer_student_id=student.id,
+            is_active=True,
+        )
+        db.add(coupon)
+        db.commit()
+        db.refresh(coupon)
+    return ok(
+        {
+            "code": coupon.code,
+            "discount_percent": coupon.discount_percent,
+            "max_discount_paise": coupon.max_discount_paise,
+            "used_count": coupon.used_count,
+            "is_active": coupon.is_active,
+        },
+        request,
+    )

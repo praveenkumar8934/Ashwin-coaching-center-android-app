@@ -433,3 +433,91 @@ def create_leave_request(
         },
         request,
     )
+
+
+class QrCheckinPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    qr_payload: str = Field(min_length=2, max_length=200)
+
+
+@router.post("/attendance/qr-checkin")
+def qr_attendance_checkin(
+    payload: QrCheckinPayload,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    raw = payload.qr_payload.strip()
+    student = None
+    # Supports "ACC-STU:{student_id}:{admission_number}" or "ashwin-student:{student_id}:{adm}" or plain admission_number
+    parts = raw.split(":")
+    if len(parts) >= 2 and parts[0] in ("ACC-STU", "ashwin-student"):
+        student = db.get(Student, parts[1].strip())
+    if not student:
+        student = db.scalar(select(Student).where(func.upper(Student.admission_number) == raw.upper()))
+    if not student or student.status != "active":
+        raise AppError(404, "STUDENT_NOT_FOUND", "No active student matched this QR code or Admission ID.")
+    if not student.batch_id:
+        raise AppError(400, "NO_BATCH", f"{student.full_name} is not assigned to a batch yet.")
+
+    today = date.today()
+    existing = db.scalar(
+        select(StudentAttendance).where(
+            StudentAttendance.batch_id == student.batch_id,
+            StudentAttendance.student_id == student.id,
+            StudentAttendance.attendance_date == today,
+        )
+    )
+    if existing:
+        existing.status = "present"
+        existing.remarks = "QR Check-in"
+        existing.marked_by_user_id = ctx.user.id
+        existing.marked_at = datetime.now(UTC)
+    else:
+        db.add(
+            StudentAttendance(
+                batch_id=student.batch_id,
+                student_id=student.id,
+                attendance_date=today,
+                status="present",
+                remarks="QR Check-in",
+                marked_by_user_id=ctx.user.id,
+            )
+        )
+
+    parent_ids = list(
+        db.scalars(
+            select(Guardian.user_id)
+            .join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id)
+            .where(StudentGuardian.student_id == student.id)
+        ).all()
+    )
+    if parent_ids:
+        dispatch_notifications(
+            db,
+            title="QR Attendance Check-In",
+            body=f"{student.full_name} checked in Present at {datetime.now(UTC).strftime('%H:%M')} UTC.",
+            category="attendance_present",
+            severity="info",
+            recipients=[(pid, "parent", student.id) for pid in parent_ids if pid],
+            sender_id=ctx.user.id,
+            sender_name=ctx.user.full_name,
+            sender_role=ctx.role_code,
+            batch_id=student.batch_id,
+            entity_type="attendance",
+            entity_id=student.id,
+            background_tasks=background_tasks,
+        )
+    write_audit(db, action="attendance.qr_checkin", entity_type="student", entity_id=student.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
+    db.commit()
+    return ok(
+        {
+            "student_id": student.id,
+            "student_name": student.full_name,
+            "admission_number": student.admission_number,
+            "status": "present",
+            "attendance_date": today.isoformat(),
+        },
+        request,
+    )

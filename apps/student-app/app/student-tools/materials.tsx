@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Bookmark, ExternalLink, FileText, Video } from "lucide-react-native";
+import { ArrowLeft, Bookmark, Check, Download, ExternalLink, FileText, Video } from "lucide-react-native";
+import type { StudyMaterialItem } from "@coachingos/shared-types";
 import { formatDateIST } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { readCache, writeCache } from "@/services/storage/sqlite";
@@ -20,6 +21,7 @@ const TYPES = [
   { key: "worksheet", label: "Worksheets" },
   { key: "syllabus", label: "Syllabus" },
   { key: "bookmarked", label: "Bookmarked" },
+  { key: "offline", label: "Offline Saved" },
 ] as const;
 
 export default function StudyMaterialsScreen() {
@@ -27,6 +29,7 @@ export default function StudyMaterialsScreen() {
   const [subject, setSubject] = useState<string>("all");
   const [matType, setMatType] = useState<string>("all");
   const [bookmarks, setBookmarks] = useState<string[]>([]);
+  const [offlineSaved, setOfflineSaved] = useState<StudyMaterialItem[]>([]);
   const { data: dash } = useQuery({ queryKey: ["dashboard", "student"], queryFn: api.getStudentDashboard });
   const studentId = dash?.student_id;
 
@@ -34,7 +37,18 @@ export default function StudyMaterialsScreen() {
     void readCache<string[]>("bookmarked_materials").then((cached) => {
       if (cached?.data) setBookmarks(cached.data);
     });
+    void readCache<StudyMaterialItem[]>("offline_materials_list").then((cached) => {
+      if (cached?.data) setOfflineSaved(cached.data);
+    });
   }, []);
+
+  const toggleOfflineSave = (item: StudyMaterialItem) => {
+    const exists = offlineSaved.some((m) => m.id === item.id);
+    const next = exists ? offlineSaved.filter((m) => m.id !== item.id) : [item, ...offlineSaved];
+    setOfflineSaved(next);
+    void writeCache("offline_materials_list", next);
+    Alert.alert(exists ? "Removed from Offline" : "Saved Offline", exists ? `${item.title} removed from offline storage.` : `${item.title} is now available offline.`);
+  };
 
   const toggleBookmark = (id: string) => {
     const next = bookmarks.includes(id) ? bookmarks.filter((b) => b !== id) : [...bookmarks, id];
@@ -60,11 +74,12 @@ export default function StudyMaterialsScreen() {
   });
 
   const filtered = useMemo(() => {
+    if (matType === "offline") return offlineSaved;
     const list = data ?? [];
     if (matType === "all") return list;
     if (matType === "bookmarked") return list.filter((m) => bookmarks.includes(m.id));
     return list.filter((m) => m.material_type === matType);
-  }, [data, matType, bookmarks]);
+  }, [data, matType, bookmarks, offlineSaved]);
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
@@ -120,11 +135,32 @@ export default function StudyMaterialsScreen() {
               <Text style={[styles.mDesc, { color: palette.textSecondary }]}>{m.description}</Text>
               <View style={styles.footer}>
                 <Text style={[styles.date, { color: palette.textMuted }]}>{formatDateIST(m.published_at)}</Text>
-                <TouchableOpacity style={styles.openBtn} onPress={() => Linking.openURL(m.resource_url)}>
-                  {m.material_type === "video" ? <Video size={14} color={colors.white} /> : <FileText size={14} color={colors.white} />}
-                  <Text style={styles.openText}>Open Material</Text>
-                  <ExternalLink size={12} color={colors.white} />
-                </TouchableOpacity>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <TouchableOpacity
+                    style={[
+                      styles.offlineBtn,
+                      {
+                        borderColor: palette.border,
+                        backgroundColor: offlineSaved.some((o) => o.id === m.id) ? palette.successLight : palette.surfaceAlt,
+                      },
+                    ]}
+                    onPress={() => toggleOfflineSave(m)}
+                  >
+                    {offlineSaved.some((o) => o.id === m.id) ? (
+                      <Check size={13} color={colors.success} />
+                    ) : (
+                      <Download size={13} color={palette.primary} />
+                    )}
+                    <Text style={{ fontSize: 11.5, fontWeight: "700", color: offlineSaved.some((o) => o.id === m.id) ? colors.success : palette.primary }}>
+                      {offlineSaved.some((o) => o.id === m.id) ? "Saved" : "Offline"}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.openBtn} onPress={() => Linking.openURL(m.resource_url)}>
+                    {m.material_type === "video" ? <Video size={14} color={colors.white} /> : <FileText size={14} color={colors.white} />}
+                    <Text style={styles.openText}>Open</Text>
+                    <ExternalLink size={12} color={colors.white} />
+                  </TouchableOpacity>
+                </View>
               </View>
             </Card>
           );
@@ -151,5 +187,6 @@ const styles = StyleSheet.create({
   footer: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 },
   date: { fontSize: 11, color: colors.textMuted },
   openBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.secondary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radii.full },
+  offlineBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 7, borderRadius: radii.full, borderWidth: 1 },
   openText: { color: colors.white, fontSize: 12, fontWeight: "700" },
 });

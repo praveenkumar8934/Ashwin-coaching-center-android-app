@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Linking, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Banknote, CreditCard, FileText, Smartphone } from "lucide-react-native";
+import { ArrowLeft, Banknote, CreditCard, FileText, MessageCircle, Smartphone, Tag } from "lucide-react-native";
 import type { FeeInvoiceItem, PaymentMode } from "@coachingos/shared-types";
 import { formatDateIST, formatINR, makeIdempotencyKey } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
@@ -22,6 +22,19 @@ export default function StudentFeesScreen() {
   const [collectInv, setCollectInv] = useState<FeeInvoiceItem | null>(null);
   const [collectRupees, setCollectRupees] = useState("");
   const [collectMode, setCollectMode] = useState<Exclude<PaymentMode, "online">>("cash");
+  const [couponInv, setCouponInv] = useState<FeeInvoiceItem | null>(null);
+  const [couponCode, setCouponCode] = useState("");
+
+  const couponMut = useMutation({
+    mutationFn: () => api.applyCouponToInvoice({ invoice_id: couponInv!.id, code: couponCode.trim() }),
+    onSuccess: (res) => {
+      setCouponInv(null);
+      setCouponCode("");
+      void qc.invalidateQueries({ queryKey: ["student-fees", studentId] });
+      Alert.alert("Coupon Applied!", `Discount ${formatINR(res.discount_applied_paise)} applied. New balance: ${formatINR(res.new_balance_paise)}`);
+    },
+    onError: (e) => Alert.alert("Invalid Coupon", (e as Error).message),
+  });
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["student-fees", studentId],
@@ -169,17 +182,40 @@ export default function StudentFeesScreen() {
                         </TouchableOpacity>
 
                         {isStaffCollector ? (
-                          <TouchableOpacity
-                            style={[styles.payBtn, { backgroundColor: colors.primary }]}
-                            onPress={() => {
-                              setCollectInv(inv);
-                              setCollectRupees(String(inv.balance_paise / 100));
-                            }}
-                          >
-                            <Banknote size={15} color={colors.white} />
-                            <Text style={styles.payBtnText}>Collect Cash</Text>
-                          </TouchableOpacity>
+                          <>
+                            <TouchableOpacity
+                              style={[styles.payBtn, { backgroundColor: colors.primary }]}
+                              onPress={() => {
+                                setCollectInv(inv);
+                                setCollectRupees(String(inv.balance_paise / 100));
+                              }}
+                            >
+                              <Banknote size={15} color={colors.white} />
+                              <Text style={styles.payBtnText}>Collect Cash</Text>
+                            </TouchableOpacity>
+                          </>
                         ) : null}
+                      </View>
+                    ) : null}
+                    {hasBalance && isStaffCollector ? (
+                      <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+                        <TouchableOpacity
+                          style={[styles.payBtn, { backgroundColor: palette.surfaceAlt, borderWidth: 1, borderColor: palette.border }]}
+                          onPress={() => setCouponInv(inv)}
+                        >
+                          <Tag size={14} color={palette.primary} />
+                          <Text style={[styles.payBtnText, { color: palette.primary }]}>Apply Coupon</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.payBtn, { backgroundColor: "#16A34A" }]}
+                          onPress={() => {
+                            const msg = `Dear Parent, fee reminder from Ashwin Coaching Center for ${data.full_name} (${inv.period_label}). Pending Balance: ${formatINR(inv.balance_paise)} (Due: ${inv.due_date}). Please pay at your earliest convenience.`;
+                            void Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`);
+                          }}
+                        >
+                          <MessageCircle size={14} color={colors.white} />
+                          <Text style={styles.payBtnText}>WhatsApp Reminder</Text>
+                        </TouchableOpacity>
                       </View>
                     ) : null}
                   </Card>
@@ -243,6 +279,39 @@ export default function StudentFeesScreen() {
             <View style={{ flexDirection: "row", gap: 10 }}>
               <PrimaryButton title="Cancel" variant="outline" onPress={() => setCollectInv(null)} style={{ flex: 1 }} />
               <PrimaryButton title="Confirm" loading={collectOfflineMut.isPending} onPress={() => collectOfflineMut.mutate()} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        </View>
+      </Modal>
+      <Modal visible={Boolean(couponInv)} transparent animationType="slide" onRequestClose={() => setCouponInv(null)}>
+        <View style={styles.backdrop}>
+          <Card style={{ gap: 12 }}>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Apply Referral / Discount Coupon</Text>
+            <Text style={[styles.invSub, { color: palette.textSecondary }]}>
+              {couponInv?.period_label} · Balance {couponInv ? formatINR(couponInv.balance_paise) : ""}
+            </Text>
+            <TextInput
+              style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]}
+              placeholder="Enter coupon code (e.g. ASH1234)"
+              placeholderTextColor={palette.textMuted}
+              autoCapitalize="characters"
+              value={couponCode}
+              onChangeText={setCouponCode}
+            />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <PrimaryButton title="Cancel" variant="outline" onPress={() => setCouponInv(null)} style={{ flex: 1 }} />
+              <PrimaryButton
+                title="Apply"
+                loading={couponMut.isPending}
+                onPress={() => {
+                  if (!couponCode.trim()) {
+                    Alert.alert("Enter Code", "Please enter a coupon code.");
+                    return;
+                  }
+                  couponMut.mutate();
+                }}
+                style={{ flex: 1 }}
+              />
             </View>
           </Card>
         </View>

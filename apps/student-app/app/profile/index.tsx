@@ -93,6 +93,12 @@ export default function StudentProfileScreen() {
     enabled: Boolean(user),
   });
 
+  const { data: referral } = useQuery({
+    queryKey: ["student-referral"],
+    queryFn: api.getStudentReferral,
+    enabled: Boolean(user && user.role_code === "student" && user.admission_status === "approved"),
+  });
+
   const revokeMut = useMutation({
     mutationFn: api.revokeSession,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
@@ -324,6 +330,29 @@ export default function StudentProfileScreen() {
             <ChevronRight size={18} color={palette.textMuted} />
           </TouchableOpacity>
         </View>
+
+        {referral ? (
+          <>
+            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Refer & Earn Fee Discount</Text>
+            <View style={[cardStyle, { padding: 14, gap: 8 }]}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <Text style={{ fontSize: 15, fontWeight: "900", color: palette.primary }}>Code: {referral.code}</Text>
+                <Badge label={`${referral.discount_percent}% OFF`} tone="green" />
+              </View>
+              <Text style={{ fontSize: 12.5, color: palette.textSecondary }}>
+                Share your referral code with friends. Used {referral.used_count} time(s).
+              </Text>
+              <PrimaryButton
+                title="Share Code on WhatsApp"
+                variant="outline"
+                onPress={() => {
+                  const msg = `Join Ashwin Coaching Center (Classes 1-12)! Use my referral code ${referral.code} during admission for ${referral.discount_percent}% fee discount.`;
+                  void Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`);
+                }}
+              />
+            </View>
+          </>
+        ) : null}
 
         {/* Security & Support */}
         <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Security & Support</Text>

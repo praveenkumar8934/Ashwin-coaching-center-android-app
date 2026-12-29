@@ -18,7 +18,7 @@ ALLOWED_MIME_TYPES = {
     "image/webp": "webp",
     "application/pdf": "pdf",
 }
-ALLOWED_FOLDERS = {"avatars", "homework", "materials", "gallery"}
+ALLOWED_FOLDERS = {"avatars", "homework", "materials", "gallery", "doubts"}
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
 
 
