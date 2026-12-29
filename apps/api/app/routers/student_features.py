@@ -19,8 +19,10 @@ from app.models import (
     QuizQuestion,
     ReferralCoupon,
     Student,
+    StudentAttendance,
     StudentDoubt,
     StudyMaterial,
+    SyllabusTopic,
 )
 from app.routers.student_parent import _assert_student_or_parent_access
 from app.services.notifications import dispatch_notifications, resolve_batch_teacher_users
@@ -527,6 +529,91 @@ def get_student_referral(
             "max_discount_paise": coupon.max_discount_paise,
             "used_count": coupon.used_count,
             "is_active": coupon.is_active,
+        },
+        request,
+    )
+
+
+@router.get("/syllabus/student/{student_id}")
+def list_student_syllabus(
+    student_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    student = _assert_student_or_parent_access(db, ctx, student_id)
+    if not student.batch_id:
+        return ok([], request)
+    topics = db.scalars(
+        select(SyllabusTopic)
+        .where(SyllabusTopic.batch_id == student.batch_id)
+        .order_by(SyllabusTopic.subject_name.asc(), SyllabusTopic.id.asc())
+    ).all()
+    by_subject: dict[str, dict] = {}
+    for tp in topics:
+        entry = by_subject.setdefault(
+            tp.subject_name,
+            {"subject_name": tp.subject_name, "completed": 0, "total": 0, "topics": []},
+        )
+        entry["total"] += 1
+        if tp.is_completed:
+            entry["completed"] += 1
+        entry["topics"].append({"id": tp.id, "title": tp.title, "is_completed": tp.is_completed})
+
+    result = []
+    for entry in by_subject.values():
+        pct = round((entry["completed"] / entry["total"]) * 100, 1) if entry["total"] > 0 else 0.0
+        result.append({**entry, "pct": pct})
+    return ok(result, request)
+
+
+@router.get("/student/achievements/{student_id}")
+def get_student_achievements(
+    student_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    student = _assert_student_or_parent_access(db, ctx, student_id)
+    att_rows = db.scalars(
+        select(StudentAttendance)
+        .where(StudentAttendance.student_id == student.id)
+        .order_by(StudentAttendance.attendance_date.desc())
+        .limit(30)
+    ).all()
+    streak = 0
+    for row in att_rows:
+        if row.status in ("present", "late"):
+            streak += 1
+        else:
+            break
+
+    hw_done = (
+        db.scalar(
+            select(func.count(HomeworkSubmission.id)).where(HomeworkSubmission.student_id == student.id)
+        )
+        or 0
+    )
+    quizzes_done = (
+        db.scalar(
+            select(func.count(QuizAttempt.id)).where(QuizAttempt.student_id == student.id)
+        )
+        or 0
+    )
+    badges = []
+    if streak >= 3:
+        badges.append({"id": "streak", "title": f"{streak}-Day Streak", "desc": "Consistent class attendance"})
+    if hw_done >= 1:
+        badges.append({"id": "hw", "title": "Homework Champ", "desc": f"{hw_done} assignment(s) submitted"})
+    if quizzes_done >= 1:
+        badges.append({"id": "quiz", "title": "Quiz Explorer", "desc": f"{quizzes_done} mock test(s) attempted"})
+
+    return ok(
+        {
+            "attendance_streak": streak,
+            "homework_done": int(hw_done),
+            "quizzes_done": int(quizzes_done),
+            "badges": badges,
         },
         request,
     )

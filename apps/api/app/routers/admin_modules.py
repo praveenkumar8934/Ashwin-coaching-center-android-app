@@ -32,6 +32,8 @@ from app.models import (
     InstituteProfile,
     Notification,
     Payment,
+    PtmSlot,
+    ReferralCoupon,
     Role,
     StaffProfile,
     Student,
@@ -903,3 +905,155 @@ def update_institute_settings(
     write_audit(db, action="settings.updated", entity_type="institute_profile", entity_id="1", actor=ctx.user, actor_role=ctx.role_code, request=request)
     db.commit()
     return ok({"updated": True, "name": inst.name}, request)
+
+
+class PtmSlotCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=3, max_length=150)
+    ptm_date: date
+    time_slot: str = Field(min_length=3, max_length=60)
+    teacher_name: str = Field(min_length=2, max_length=150)
+
+
+class PtmSlotBookPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    student_id: str
+
+
+@router.get("/ptm/slots")
+def list_ptm_slots(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher", "parent", "student")),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(select(PtmSlot).order_by(PtmSlot.ptm_date.asc(), PtmSlot.time_slot.asc())).all()
+    return ok(
+        [
+            {
+                "id": s.id,
+                "title": s.title,
+                "ptm_date": s.ptm_date.isoformat(),
+                "time_slot": s.time_slot,
+                "teacher_name": s.teacher_name,
+                "status": s.status,
+                "booked_by_me": s.booked_by_user_id == ctx.user.id,
+                "booked_student_id": s.booked_student_id,
+            }
+            for s in rows
+        ],
+        request,
+    )
+
+
+@router.post("/admin/ptm/slots", status_code=201)
+def create_ptm_slot(
+    payload: PtmSlotCreatePayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    slot = PtmSlot(
+        title=payload.title.strip(),
+        ptm_date=payload.ptm_date,
+        time_slot=payload.time_slot.strip(),
+        teacher_name=payload.teacher_name.strip(),
+        status="open",
+    )
+    db.add(slot)
+    db.commit()
+    return ok({"id": slot.id}, request)
+
+
+@router.post("/ptm/slots/{slot_id}/book")
+def book_ptm_slot(
+    slot_id: str,
+    payload: PtmSlotBookPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("parent", "student")),
+    db: Session = Depends(get_db),
+):
+    slot = db.get(PtmSlot, slot_id)
+    if not slot:
+        raise AppError(404, "SLOT_NOT_FOUND", "PTM slot not found.")
+    if slot.status == "booked":
+        raise AppError(409, "SLOT_BOOKED", "This PTM slot is already booked.")
+    slot.booked_by_user_id = ctx.user.id
+    slot.booked_student_id = payload.student_id
+    slot.status = "booked"
+    db.commit()
+    return ok({"id": slot.id, "status": slot.status}, request)
+
+
+@router.get("/admin/teacher-payroll")
+def get_teacher_payroll(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
+    db: Session = Depends(get_db),
+):
+    teachers = db.scalars(select(StaffProfile).where(StaffProfile.status == "active").order_by(StaffProfile.full_name.asc())).all()
+    first_day = date.today().replace(day=1)
+    items = []
+    for t in teachers:
+        att = db.scalars(
+            select(TeacherAttendance).where(
+                TeacherAttendance.teacher_staff_id == t.id,
+                TeacherAttendance.attendance_date >= first_day,
+            )
+        ).all()
+        present = sum(1 for a in att if a.status in ("present", "late"))
+        absent = sum(1 for a in att if a.status == "absent")
+        leave = sum(1 for a in att if a.status == "leave")
+        base_paise = 2500000  # Rs. 25,000 standard monthly base
+        deduction_paise = absent * 80000
+        net_paise = max(0, base_paise - deduction_paise)
+        items.append(
+            {
+                "teacher_staff_id": t.id,
+                "full_name": t.full_name,
+                "designation": t.designation,
+                "present_days": present,
+                "absent_days": absent,
+                "leave_days": leave,
+                "base_salary_paise": base_paise,
+                "net_payable_paise": net_paise,
+            }
+        )
+    return ok(items, request)
+
+
+@router.get("/admin/backup/export")
+def export_full_backup(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    students = db.scalars(select(Student)).all()
+    batches = db.scalars(select(Batch)).all()
+    invoices = db.scalars(select(FeeInvoice)).all()
+    payments = db.scalars(select(Payment)).all()
+    exams = db.scalars(select(Exam)).all()
+    events = db.scalars(select(AcademicEvent)).all()
+    coupons = db.scalars(select(ReferralCoupon)).all()
+
+    return ok(
+        {
+            "exported_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "counts": {
+                "students": len(students),
+                "batches": len(batches),
+                "invoices": len(invoices),
+                "payments": len(payments),
+                "exams": len(exams),
+                "events": len(events),
+                "coupons": len(coupons),
+            },
+            "students": [{"id": s.id, "admission_number": s.admission_number, "full_name": s.full_name, "grade_name": s.grade_name, "status": s.status} for s in students],
+            "batches": [{"id": b.id, "code": b.code, "name": b.name, "grade_name": b.grade_name} for b in batches],
+            "invoices": [{"id": i.id, "invoice_number": i.invoice_number, "student_id": i.student_id, "total_paise": i.total_paise, "balance_paise": i.balance_paise, "status": i.status} for i in invoices],
+            "payments": [{"id": p.id, "payment_reference": p.payment_reference, "amount_paise": p.amount_paise, "payment_mode": p.payment_mode, "status": p.status} for p in payments],
+            "exams": [{"id": e.id, "title": e.title, "subject_name": e.subject_name, "exam_date": e.exam_date.isoformat()} for e in exams],
+            "events": [{"id": ev.id, "title": ev.title, "event_type": ev.event_type, "event_date": ev.event_date.isoformat()} for ev in events],
+            "coupons": [{"id": c.id, "code": c.code, "discount_percent": c.discount_percent, "used_count": c.used_count} for c in coupons],
+        },
+        request,
+    )

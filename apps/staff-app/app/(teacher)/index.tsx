@@ -24,6 +24,11 @@ export default function TeacherDashboardScreen() {
     queryKey: ["at-risk-students"],
     queryFn: api.getAtRiskStudents,
   });
+  const { data: events } = useQuery({
+    queryKey: ["upcoming-events"],
+    queryFn: api.listEvents,
+  });
+  const nextEvent = (events ?? []).find((e) => e.event_date >= new Date().toISOString().slice(0, 10));
 
   const { data: drafts } = useQuery({
     queryKey: ["pending-attendance-drafts"],
@@ -111,6 +116,17 @@ export default function TeacherDashboardScreen() {
                 ))
               )}
             </Card>
+
+            {nextEvent ? (
+              <Card style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.primaryLight }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 12, fontWeight: "800", color: colors.primary }}>UPCOMING EVENT</Text>
+                  <Text style={styles.rowTitle}>{nextEvent.title}</Text>
+                  <Text style={styles.rowSub}>{nextEvent.event_date}</Text>
+                </View>
+                <Badge label={nextEvent.event_type.toUpperCase()} tone="blue" />
+              </Card>
+            ) : null}
 
             {atRisk && atRisk.length > 0 ? (
               <>

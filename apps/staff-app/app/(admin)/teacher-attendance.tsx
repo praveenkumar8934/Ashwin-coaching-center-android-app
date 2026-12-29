@@ -4,8 +4,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react-native";
+import { formatINR } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
-import { Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
+import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
@@ -18,6 +19,10 @@ export default function TeacherAttendanceScreen() {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["teacher-attendance", today],
     queryFn: () => api.getTeacherAttendance(today),
+  });
+  const { data: payroll } = useQuery({
+    queryKey: ["teacher-payroll"],
+    queryFn: api.getTeacherPayroll,
   });
 
   useEffect(() => {
@@ -82,6 +87,23 @@ export default function TeacherAttendanceScreen() {
             );
           })
         )}
+
+        {payroll && payroll.length > 0 ? (
+          <>
+            <Text style={[styles.title, { color: palette.textPrimary, fontSize: 16, marginTop: 10 }]}>Monthly Payroll & Leave Summary</Text>
+            {payroll.map((p) => (
+              <Card key={p.teacher_staff_id} style={{ gap: 6 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={[styles.name, { color: palette.textPrimary }]}>{p.full_name}</Text>
+                  <Badge label={formatINR(p.net_payable_paise)} tone="green" />
+                </View>
+                <Text style={[styles.sub, { color: palette.textSecondary }]}>
+                  Present: {p.present_days}d · Leave: {p.leave_days}d · Absent: {p.absent_days}d
+                </Text>
+              </Card>
+            ))}
+          </>
+        ) : null}
       </ScrollView>
 
       {data && data.items.length > 0 ? (

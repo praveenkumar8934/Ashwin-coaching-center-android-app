@@ -36,6 +36,12 @@ export default function StudentAcademicsScreen() {
     queryFn: api.listAnnouncements,
   });
 
+  const { data: syllabus } = useQuery({
+    queryKey: ["student-syllabus", studentId],
+    enabled: Boolean(studentId),
+    queryFn: () => api.getStudentSyllabus(studentId!),
+  });
+
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
@@ -96,6 +102,27 @@ export default function StudentAcademicsScreen() {
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                       <Clock size={12} color={palette.secondary} />
                       <Text style={[styles.time, { color: palette.secondary }]}>{formatTimeShort(s.start_time)}</Text>
+                    </View>
+                  </View>
+                ))
+              )}
+            </Card>
+
+            <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Batch Syllabus Progress</Text>
+            <Card style={{ gap: 12 }}>
+              {!syllabus || syllabus.length === 0 ? (
+                <EmptyState title="No syllabus topics yet" subtitle="Subject progress will appear once teachers add chapters." />
+              ) : (
+                syllabus.map((sub) => (
+                  <View key={sub.subject_name} style={{ gap: 4 }}>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                      <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{sub.subject_name}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: "800", color: palette.primary }}>
+                        {sub.completed}/{sub.total} ({sub.pct}%)
+                      </Text>
+                    </View>
+                    <View style={{ height: 8, borderRadius: 4, backgroundColor: palette.surfaceAlt, overflow: "hidden" }}>
+                      <View style={{ height: 8, borderRadius: 4, width: `${Math.min(100, sub.pct)}%`, backgroundColor: sub.pct >= 75 ? colors.success : palette.secondary }} />
                     </View>
                   </View>
                 ))

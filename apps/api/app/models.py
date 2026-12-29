@@ -661,3 +661,17 @@ class ReferralCoupon(Base):
     used_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class PtmSlot(Base):
+    __tablename__ = "ptm_slots"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    ptm_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    time_slot: Mapped[str] = mapped_column(String(60), nullable=False)
+    teacher_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    booked_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    booked_student_id: Mapped[str | None] = mapped_column(ForeignKey("students.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)  # open | booked
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

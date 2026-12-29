@@ -18,8 +18,24 @@ export default function AdminEventsScreen() {
   const [eventType, setEventType] = useState<"holiday" | "exam" | "ptm" | "event" | "fee_due">("holiday");
   const [eventDate, setEventDate] = useState(new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState("");
+  const [ptmOpen, setPtmOpen] = useState(false);
+  const [ptmTitle, setPtmTitle] = useState("Parent-Teacher Meeting");
+  const [ptmDate, setPtmDate] = useState(new Date().toISOString().slice(0, 10));
+  const [ptmTime, setPtmTime] = useState("10:00 AM - 10:15 AM");
+  const [ptmTeacher, setPtmTeacher] = useState("Ashwin Sir");
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({ queryKey: ["admin-events"], queryFn: api.listEvents });
+  const { data: ptmSlots } = useQuery({ queryKey: ["ptm-slots"], queryFn: api.listPtmSlots });
+
+  const createPtmMut = useMutation({
+    mutationFn: () => api.createPtmSlot({ title: ptmTitle.trim(), ptm_date: ptmDate.trim(), time_slot: ptmTime.trim(), teacher_name: ptmTeacher.trim() }),
+    onSuccess: () => {
+      setPtmOpen(false);
+      void qc.invalidateQueries({ queryKey: ["ptm-slots"] });
+      Alert.alert("PTM Slot Added", "Parents can now book this slot.");
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
 
   const addMut = useMutation({
     mutationFn: () => api.createEvent({ title: title.trim(), event_type: eventType, event_date: eventDate.trim(), description: description.trim() }),
@@ -47,6 +63,10 @@ export default function AdminEventsScreen() {
           <Text style={[styles.title, { color: palette.textPrimary }]}>Calendar & Events</Text>
           <Text style={[styles.sub, { color: palette.textSecondary }]}>Holidays, PTMs, Exams & Fee Due Dates</Text>
         </View>
+        <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.secondary }]} onPress={() => setPtmOpen(true)}>
+          <Plus size={16} color={colors.white} />
+          <Text style={styles.addText}>PTM</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.primary }]} onPress={() => setOpen(true)}>
           <Plus size={16} color={colors.white} />
           <Text style={styles.addText}>Event</Text>
@@ -74,6 +94,21 @@ export default function AdminEventsScreen() {
             </Card>
           ))
         )}
+
+        {ptmSlots && ptmSlots.length > 0 ? (
+          <>
+            <Text style={[styles.title, { color: palette.textPrimary, fontSize: 16, marginTop: 8 }]}>PTM Meeting Slots</Text>
+            {ptmSlots.map((slot) => (
+              <Card key={slot.id} style={{ gap: 4 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={[styles.name, { color: palette.textPrimary }]}>{slot.title}</Text>
+                  <Badge label={slot.status.toUpperCase()} tone={slot.status === "booked" ? "green" : "amber"} />
+                </View>
+                <Text style={[styles.sub, { color: palette.textSecondary }]}>{slot.ptm_date} · {slot.time_slot} · {slot.teacher_name}</Text>
+              </Card>
+            ))}
+          </>
+        ) : null}
       </ScrollView>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -94,6 +129,21 @@ export default function AdminEventsScreen() {
             <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Date (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} value={eventDate} onChangeText={setEventDate} />
             <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Description" placeholderTextColor={palette.textMuted} value={description} onChangeText={setDescription} />
             <PrimaryButton title="Save Event" loading={addMut.isPending} onPress={() => addMut.mutate()} />
+          </Card>
+        </View>
+      </Modal>
+      <Modal visible={ptmOpen} transparent animationType="slide" onRequestClose={() => setPtmOpen(false)}>
+        <View style={styles.backdrop}>
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Create PTM Slot</Text>
+              <TouchableOpacity onPress={() => setPtmOpen(false)}><X size={20} color={palette.textMuted} /></TouchableOpacity>
+            </View>
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="PTM Title" placeholderTextColor={palette.textMuted} value={ptmTitle} onChangeText={setPtmTitle} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Date (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} value={ptmDate} onChangeText={setPtmDate} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Time Slot (e.g., 10:00 AM - 10:15 AM)" placeholderTextColor={palette.textMuted} value={ptmTime} onChangeText={setPtmTime} />
+            <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Faculty Name" placeholderTextColor={palette.textMuted} value={ptmTeacher} onChangeText={setPtmTeacher} />
+            <PrimaryButton title="Publish PTM Slot" loading={createPtmMut.isPending} onPress={() => createPtmMut.mutate()} />
           </Card>
         </View>
       </Modal>

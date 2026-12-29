@@ -1,15 +1,15 @@
 import React from "react";
-import { RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Award, BookOpen, CalendarCheck, CreditCard, Share2 } from "lucide-react-native";
 import { formatINR } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { useThemeColors } from "@/hooks/useThemeColors";
-import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
+import { Badge, Card, EmptyState, ErrorState, KpiTile, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
 import { NotificationBell } from "@/components/NotificationBell";
 import { colors, radii, spacing } from "@/theme/tokens";
 
@@ -26,10 +26,25 @@ export default function ParentDashboardScreen() {
 
   const child = data?.selected_child;
 
+  const qc = useQueryClient();
   const { data: weeklyReport } = useQuery({
     queryKey: ["parent-weekly-report", child?.student_id],
     enabled: Boolean(child?.student_id),
     queryFn: () => api.getParentWeeklyReport(child!.student_id),
+  });
+
+  const { data: ptmSlots } = useQuery({
+    queryKey: ["ptm-slots"],
+    queryFn: api.listPtmSlots,
+  });
+
+  const bookPtmMut = useMutation({
+    mutationFn: (slotId: string) => api.bookPtmSlot(slotId, child!.student_id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["ptm-slots"] });
+      Alert.alert("PTM Booked!", "Your Parent-Teacher Meeting slot is confirmed.");
+    },
+    onError: (e) => Alert.alert("Could Not Book", (e as Error).message),
   });
 
   const shareWeeklyReport = async () => {
@@ -136,6 +151,34 @@ export default function ParentDashboardScreen() {
                   </Text>
                 ) : null}
               </Card>
+            ) : null}
+
+            {ptmSlots && ptmSlots.length > 0 ? (
+              <>
+                <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>PTM Slot Booking</Text>
+                <Card style={{ gap: 8 }}>
+                  {ptmSlots.slice(0, 5).map((slot, idx) => (
+                    <View key={slot.id} style={[styles.row, idx > 0 && [styles.rowBorder, { borderTopColor: palette.border }]]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{slot.title} · {slot.teacher_name}</Text>
+                        <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{slot.ptm_date} · {slot.time_slot}</Text>
+                      </View>
+                      {slot.booked_by_me ? (
+                        <Badge label="BOOKED BY YOU" tone="green" />
+                      ) : slot.status === "booked" ? (
+                        <Badge label="TAKEN" tone="red" />
+                      ) : (
+                        <PrimaryButton
+                          title="Book"
+                          loading={bookPtmMut.isPending}
+                          onPress={() => bookPtmMut.mutate(slot.id)}
+                          style={{ height: 36, paddingHorizontal: 14 }}
+                        />
+                      )}
+                    </View>
+                  ))}
+                </Card>
+              </>
             ) : null}
 
             <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t("recentResults")}</Text>

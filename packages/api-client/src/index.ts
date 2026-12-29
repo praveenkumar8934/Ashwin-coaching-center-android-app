@@ -41,13 +41,17 @@ import type {
   PaymentMode,
   PracticeQuizDetail,
   PracticeQuizSummary,
+  PtmSlotItem,
   QuizAttemptResult,
   QuizLeaderboardEntry,
   ReceiptDetail,
   ReferralCouponItem,
   StudentAttendanceDetail,
+  StudentAchievements,
   StudentDashboardData,
   StudentReferralInfo,
+  StudentSyllabusSubject,
+  TeacherPayrollItem,
   StudentDetail,
   StudentDoubtItem,
   StudentExamsAndResultsResponse,
@@ -800,6 +804,17 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       unwrap<{ invoice_id: string; code: string; discount_applied_paise: number; new_balance_paise: number }>(
         client.post("/api/v1/fees/apply-coupon", payload)
       ),
+    getStudentSyllabus: (studentId: string) =>
+      unwrap<StudentSyllabusSubject[]>(client.get(`/api/v1/syllabus/student/${studentId}`)),
+    getStudentAchievements: (studentId: string) =>
+      unwrap<StudentAchievements>(client.get(`/api/v1/student/achievements/${studentId}`)),
+    listPtmSlots: () => unwrap<PtmSlotItem[]>(client.get("/api/v1/ptm/slots")),
+    createPtmSlot: (payload: { title: string; ptm_date: string; time_slot: string; teacher_name: string }) =>
+      unwrap<{ id: string }>(client.post("/api/v1/admin/ptm/slots", payload)),
+    bookPtmSlot: (slotId: string, studentId: string) =>
+      unwrap<{ id: string; status: string }>(client.post(`/api/v1/ptm/slots/${slotId}/book`, { student_id: studentId })),
+    getTeacherPayroll: () => unwrap<TeacherPayrollItem[]>(client.get("/api/v1/admin/teacher-payroll")),
+    exportFullBackup: () => unwrap<Record<string, unknown>>(client.get("/api/v1/admin/backup/export")),
   };
 }
 

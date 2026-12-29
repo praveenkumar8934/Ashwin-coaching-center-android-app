@@ -47,10 +47,10 @@ export default function AdminInstituteSettingsScreen() {
 
   const handleBackup = async () => {
     try {
-      const [csv, summary] = await Promise.all([api.exportStudentsCsv(), api.getReportsSummary()]);
+      const snapshot = await api.exportFullBackup();
       await Share.share({
-        title: "CoachingOS Backup",
-        message: JSON.stringify({ exported_at: new Date().toISOString(), summary, students_csv: csv.csv }, null, 2),
+        title: "CoachingOS Full Institute Backup",
+        message: JSON.stringify(snapshot, null, 2),
       });
     } catch (e) {
       Alert.alert("Backup Error", (e as Error).message);

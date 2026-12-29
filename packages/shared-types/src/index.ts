@@ -744,6 +744,43 @@ export interface StudentReferralInfo {
   is_active: boolean;
 }
 
+export interface StudentSyllabusSubject {
+  subject_name: string;
+  completed: number;
+  total: number;
+  pct: number;
+  topics: Array<{ id: string; title: string; is_completed: boolean }>;
+}
+
+export interface StudentAchievements {
+  attendance_streak: number;
+  homework_done: number;
+  quizzes_done: number;
+  badges: Array<{ id: string; title: string; desc: string }>;
+}
+
+export interface PtmSlotItem {
+  id: string;
+  title: string;
+  ptm_date: string;
+  time_slot: string;
+  teacher_name: string;
+  status: "open" | "booked";
+  booked_by_me: boolean;
+  booked_student_id: string | null;
+}
+
+export interface TeacherPayrollItem {
+  teacher_staff_id: string;
+  full_name: string;
+  designation: string;
+  present_days: number;
+  absent_days: number;
+  leave_days: number;
+  base_salary_paise: number;
+  net_payable_paise: number;
+}
+
 export interface SyllabusTopicItem {
   id: string;
   batch_id: string;

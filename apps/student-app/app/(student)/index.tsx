@@ -41,6 +41,29 @@ export default function StudentDashboardScreen() {
     enabled: !isExploreMode,
   });
 
+  const { data: achievements } = useQuery({
+    queryKey: ["student-achievements", data?.student_id],
+    queryFn: () => api.getStudentAchievements(data!.student_id),
+    enabled: Boolean(data?.student_id) && !isExploreMode,
+  });
+
+  const { data: events } = useQuery({
+    queryKey: ["student-events"],
+    queryFn: api.listEvents,
+    enabled: !isExploreMode,
+  });
+
+  const { data: gallery } = useQuery({
+    queryKey: ["student-gallery"],
+    queryFn: api.listGallery,
+    enabled: !isExploreMode,
+  });
+
+  const nextEvent = (events ?? []).find((e) => e.event_date >= new Date().toISOString().slice(0, 10));
+  const daysUntilNextEvent = nextEvent
+    ? Math.max(0, Math.ceil((new Date(nextEvent.event_date).getTime() - Date.now()) / 86400000))
+    : null;
+
   const firstName = (data?.full_name ?? user?.full_name ?? "Student").split(" ")[0];
 
   return (
@@ -168,6 +191,50 @@ export default function StudentDashboardScreen() {
             </View>
 
             <FadeInSlide index={3}>
+              {nextEvent ? (
+                <Card style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: palette.primaryLight, borderColor: palette.border, marginBottom: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: "800", color: palette.primary }}>NEXT {nextEvent.event_type.toUpperCase()}</Text>
+                    <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{nextEvent.title}</Text>
+                    <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{nextEvent.event_date}</Text>
+                  </View>
+                  <Badge label={daysUntilNextEvent === 0 ? "TODAY" : `IN ${daysUntilNextEvent}D`} tone="amber" />
+                </Card>
+              ) : null}
+
+              {achievements ? (
+                <Card style={{ gap: 8, marginBottom: 8 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Study Streak & Badges</Text>
+                    <Badge label={`${achievements.attendance_streak}d Streak`} tone="green" />
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    {achievements.badges.length > 0 ? (
+                      achievements.badges.map((b) => <Badge key={b.id} label={b.title} tone="blue" />)
+                    ) : (
+                      <Text style={{ fontSize: 12, color: palette.textMuted }}>Attend classes & submit homework to unlock badges!</Text>
+                    )}
+                  </View>
+                </Card>
+              ) : null}
+
+              {gallery && gallery.length > 0 ? (
+                <View style={{ marginBottom: 8 }}>
+                  <Text style={[styles.sectionTitle, { color: palette.textPrimary, marginBottom: 8 }]}>Hall of Fame & Toppers</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                    {gallery.slice(0, 6).map((g) => (
+                      <Card key={g.id} style={{ width: 200, gap: 6, padding: 10 }}>
+                        {g.image_url.startsWith("http") ? (
+                          <Image source={{ uri: g.image_url }} style={{ width: "100%", height: 96, borderRadius: radii.md }} resizeMode="cover" />
+                        ) : null}
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]} numberOfLines={1}>{g.title}</Text>
+                        <Text style={[styles.rowSub, { color: palette.textSecondary }]} numberOfLines={2}>{g.caption || g.category.toUpperCase()}</Text>
+                      </Card>
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
+
               <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t("todaySchedule")}</Text>
               <Card style={{ marginTop: 8 }}>
                 {data.today_schedule.length === 0 ? (
