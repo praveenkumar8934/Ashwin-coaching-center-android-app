@@ -433,16 +433,31 @@ export default function StudentProfileScreen() {
                 ))}
               </View>
 
-              <Text style={[styles.label, { color: palette.textSecondary }]}>Email Address</Text>
+              <Text style={[styles.label, { color: palette.textSecondary }]}>
+                Email Address {user.role_code === "student" ? "(Locked)" : ""}
+              </Text>
               <TextInput
-                style={[styles.input, { color: palette.textPrimary, borderColor: palette.border, backgroundColor: palette.background }]}
+                style={[
+                  styles.input,
+                  {
+                    color: user.role_code === "student" ? palette.textMuted : palette.textPrimary,
+                    borderColor: palette.border,
+                    backgroundColor: user.role_code === "student" ? palette.surfaceAlt : palette.background,
+                  },
+                ]}
                 value={editEmail}
-                onChangeText={setEditEmail}
+                onChangeText={user.role_code === "student" ? undefined : setEditEmail}
+                editable={user.role_code !== "student"}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 placeholder="Email"
                 placeholderTextColor={palette.textMuted}
               />
+              {user.role_code === "student" ? (
+                <Text style={{ fontSize: 11.5, color: palette.textMuted, marginTop: 2 }}>
+                  Registered student email cannot be changed.
+                </Text>
+              ) : null}
 
               <Text style={[styles.label, { color: palette.textSecondary }]}>Mobile Number (10 digits)</Text>
               <TextInput
@@ -511,7 +526,9 @@ export default function StudentProfileScreen() {
                   }
                   profileMut.mutate({
                     full_name: editName.trim(),
-                    email: editEmail.trim() ? editEmail.trim().toLowerCase() : null,
+                    ...(user.role_code !== "student"
+                      ? { email: editEmail.trim() ? editEmail.trim().toLowerCase() : null }
+                      : {}),
                     phone: editPhone.trim() || undefined,
                     grade_name: editGrade,
                     parent_name: editParentName.trim(),

@@ -10,6 +10,8 @@ interface AuthState {
   activeChildId: string | null;
   locale: SupportedLocale;
   themeMode: "light" | "dark";
+  justCreatedProfile: boolean;
+  joinBatchModalOpen: boolean;
 
   setSession: (params: { user: UserProfile; accessToken: string; sessionId: string }) => void;
   updateUser: (user: UserProfile) => void;
@@ -18,6 +20,8 @@ interface AuthState {
   setActiveChildId: (childId: string | null) => void;
   setLocale: (locale: SupportedLocale) => void;
   setThemeMode: (mode: "light" | "dark") => void;
+  setJustCreatedProfile: (value: boolean) => void;
+  setJoinBatchModalOpen: (value: boolean) => void;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -29,6 +33,8 @@ export const useAuthStore = create<AuthState>((set) => ({
   activeChildId: null,
   locale: "en",
   themeMode: "light",
+  justCreatedProfile: false,
+  joinBatchModalOpen: false,
 
   setSession: ({ user, accessToken, sessionId }) =>
     set({
@@ -47,6 +53,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       accessToken: null,
       sessionId: null,
       activeChildId: null,
+      justCreatedProfile: false,
+      joinBatchModalOpen: false,
       sessionExpiredBanner: expired,
     }),
 
@@ -54,4 +62,6 @@ export const useAuthStore = create<AuthState>((set) => ({
   setActiveChildId: (activeChildId) => set({ activeChildId }),
   setLocale: (locale) => set({ locale }),
   setThemeMode: (themeMode) => set({ themeMode }),
+  setJustCreatedProfile: (justCreatedProfile) => set({ justCreatedProfile }),
+  setJoinBatchModalOpen: (joinBatchModalOpen) => set({ joinBatchModalOpen }),
 }));

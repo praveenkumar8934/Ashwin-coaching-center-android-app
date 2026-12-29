@@ -19,7 +19,9 @@ import { formatINR, formatTimeShort } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { useT } from "@/hooks/useT";
 import { useThemeColors } from "@/hooks/useThemeColors";
-import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
+import { Badge, Card, EmptyState, ErrorState, KpiTile, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
+import { useIsStudentExploreMode } from "@/components/ExploreBatchModal";
+import { useAuthStore } from "@/store/authStore";
 import { AnimatedProgressBar, FadeInSlide, LiquidHeart, PulseDot, ScalePressable, SkeletonHandoff } from "@/components/ui/Motion";
 import { NotificationBell } from "@/components/NotificationBell";
 import { colors, radii, spacing } from "@/theme/tokens";
@@ -27,25 +29,33 @@ import { colors, radii, spacing } from "@/theme/tokens";
 export default function StudentDashboardScreen() {
   const t = useT();
   const palette = useThemeColors();
+  const user = useAuthStore((s) => s.user);
+  const setJoinBatchModalOpen = useAuthStore((s) => s.setJoinBatchModalOpen);
+  const isExploreMode = useIsStudentExploreMode();
   const [likedNotices, setLikedNotices] = useState<Record<string, boolean>>({});
   const toggleNoticeLike = (id: string) =>
     setLikedNotices((prev) => ({ ...prev, [id]: !prev[id] }));
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["dashboard", "student"],
     queryFn: api.getStudentDashboard,
+    enabled: !isExploreMode,
   });
+
+  const firstName = (data?.full_name ?? user?.full_name ?? "Student").split(" ")[0];
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { if (!isExploreMode) void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
           <Image source={require("../../assets/images/logo.jpg")} style={styles.miniLogo} resizeMode="contain" />
           <View style={{ flex: 1 }}>
-            <Text style={[styles.greeting, { color: palette.textPrimary }]}>{data ? `Hi, ${data.full_name.split(" ")[0]}` : t("welcome")}</Text>
-            <Text style={[styles.sub, { color: palette.textSecondary }]} numberOfLines={1}>{data ? `${data.batch_name} · ${data.admission_number}` : "Student Portal"}</Text>
+            <Text style={[styles.greeting, { color: palette.textPrimary }]}>{`Hi, ${firstName}`}</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]} numberOfLines={1}>
+              {isExploreMode ? "Explore Mode · Join a Batch" : data ? `${data.batch_name} · ${data.admission_number}` : "Student Portal"}
+            </Text>
           </View>
           <TouchableOpacity style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/student-tools/id-card")}>
             <IdCard size={18} color={palette.primary} />
@@ -82,6 +92,27 @@ export default function StudentDashboardScreen() {
           })}
         </ScrollView>
 
+        {isExploreMode ? (
+          <Card style={{ gap: 12, padding: 18 }}>
+            <Badge
+              label={user?.admission_status === "pending_approval" ? "APPROVAL PENDING" : "EXPLORE MODE"}
+              tone={user?.admission_status === "pending_approval" ? "amber" : "blue"}
+            />
+            <Text style={{ fontSize: 18, fontWeight: "900", color: palette.textPrimary }}>
+              {user?.admission_status === "pending_approval"
+                ? "Batch Request Sent to Admin"
+                : "Join a Batch at Ashwin Coaching"}
+            </Text>
+            <Text style={{ fontSize: 13.5, color: palette.textSecondary, lineHeight: 20 }}>
+              {user?.admission_status === "pending_approval"
+                ? "Your request has been accepted and sent for approval to Admin. AI Assistant, live notifications, and class schedules will unlock once approved."
+                : "You are exploring the Student App. Join a batch to unlock classes, homework, AI Assistant, and live notifications."}
+            </Text>
+            {user?.admission_status !== "pending_approval" ? (
+              <PrimaryButton title="Join a Batch" onPress={() => setJoinBatchModalOpen(true)} />
+            ) : null}
+          </Card>
+        ) : (
         <SkeletonHandoff
           loading={isLoading}
           skeleton={
@@ -194,6 +225,7 @@ export default function StudentDashboardScreen() {
           </>
         ) : null}
         </SkeletonHandoff>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

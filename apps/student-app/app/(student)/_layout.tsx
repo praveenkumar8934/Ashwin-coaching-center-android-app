@@ -1,6 +1,6 @@
 import { Redirect, Tabs } from "expo-router";
 import { BookOpen, CalendarCheck, LayoutDashboard, Sparkles, User } from "lucide-react-native";
-import { StudentAdmissionGate } from "@/components/StudentAdmissionGate";
+import { ExploreBatchManager } from "@/components/ExploreBatchModal";
 import { GlidingTabBar } from "@/components/ui/Motion";
 import { useAuthStore } from "@/store/authStore";
 import { useThemeColors } from "@/hooks/useThemeColors";
@@ -11,12 +11,10 @@ export default function StudentTabLayout() {
   if (!user) {
     return <Redirect href="/(auth)/login" />;
   }
-  if (user.admission_status && user.admission_status !== "approved") {
-    return <StudentAdmissionGate />;
-  }
   return (
-    <Tabs
-      tabBar={(props) => <GlidingTabBar {...props} />}
+    <>
+      <Tabs
+        tabBar={(props) => <GlidingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         animation: "fade",
@@ -46,5 +44,7 @@ export default function StudentTabLayout() {
       <Tabs.Screen name="leave" options={{ href: null, tabBarItemStyle: { display: "none" } }} />
       <Tabs.Screen name="alerts" options={{ href: null, tabBarItemStyle: { display: "none" } }} />
     </Tabs>
+    <ExploreBatchManager />
+    </>
   );
 }

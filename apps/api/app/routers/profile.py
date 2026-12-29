@@ -29,6 +29,8 @@ def update_profile(
     if payload.email is not None:
         clean_email = str(payload.email).lower().strip()
         if clean_email != (ctx.user.email or "").lower():
+            if ctx.role_code == "student":
+                raise AppError(403, "EMAIL_CHANGE_FORBIDDEN", "Students cannot change their registered email address.")
             if not ctx.user.password_hash:
                 raise AppError(403, "EMAIL_CHANGE_FORBIDDEN", "Contact Admin to update your OAuth-linked email.")
             if not payload.current_password or not verify_password(payload.current_password, ctx.user.password_hash):

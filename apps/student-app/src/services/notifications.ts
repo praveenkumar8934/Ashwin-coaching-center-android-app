@@ -98,10 +98,14 @@ export function navigateFromNotification(
 
 export function useRealtimeNotifications(queryClient: QueryClient): void {
   const accessToken = useAuthStore((s) => s.accessToken);
-  const userId = useAuthStore((s) => s.user?.id);
+  const user = useAuthStore((s) => s.user);
+  const userId = user?.id;
+  const isExploreMode = Boolean(
+    user && user.role_code === "student" && user.admission_status && user.admission_status !== "approved"
+  );
 
   useEffect(() => {
-    if (!accessToken || !userId) return;
+    if (!accessToken || !userId || isExploreMode) return;
 
     void registerDeviceForPushNotifications();
 
@@ -202,5 +206,5 @@ export function useRealtimeNotifications(queryClient: QueryClient): void {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       ws?.close();
     };
-  }, [accessToken, userId, queryClient]);
+  }, [accessToken, userId, isExploreMode, queryClient]);
 }

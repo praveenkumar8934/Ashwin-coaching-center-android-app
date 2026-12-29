@@ -426,8 +426,8 @@ def student_ai_assistant_chat(
     from app.services.ai_assistant import generate_ai_reply
 
     student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
-    if not student:
-        raise AppError(404, "STUDENT_PROFILE_MISSING", "No student profile linked to this account.")
+    if not student or student.status != "active":
+        raise AppError(403, "ADMISSION_REQUIRED", "Join a batch and get Admin approval to use Ashwin AI Assistant.")
 
     result = generate_ai_reply(
         db,

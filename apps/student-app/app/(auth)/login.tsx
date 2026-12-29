@@ -101,16 +101,16 @@ export default function StudentAppLoginScreen() {
       const deviceId = await getOrCreateDeviceId();
       const deviceName = Device.modelName ? `${Device.brand ?? ""} ${Device.modelName}`.trim() : "Android Device";
       if (mode === "signup") {
-        await api.emailRegister({
+        const tokens = await api.emailRegister({
           full_name: fullName.trim(),
           email: cleanEmail,
           password,
           account_role: "student",
-          target_grade: targetGrade,
           device_id: deviceId,
           device_name: deviceName,
         });
-        setSignupSuccess(true);
+        useAuthStore.getState().setJustCreatedProfile(true);
+        await completeSessionLogin(tokens);
         return;
       }
       const tokens = await api.emailLogin({

@@ -33,7 +33,8 @@ import { api } from "@/services/api";
 import { navigateFromNotification } from "@/services/notifications";
 import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
-import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
+import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
+import { useIsStudentExploreMode } from "@/components/ExploreBatchModal";
 import { HoldToConfirmButton } from "@/components/ui/Motion";
 import { colors, radii, spacing } from "@/theme/tokens";
 
@@ -64,11 +65,15 @@ export default function NotificationsScreen() {
   const t = useT();
   const qc = useQueryClient();
   const roleCode = useAuthStore((s) => s.user?.role_code);
+  const admissionStatus = useAuthStore((s) => s.user?.admission_status);
+  const setJoinBatchModalOpen = useAuthStore((s) => s.setJoinBatchModalOpen);
+  const isExploreMode = useIsStudentExploreMode();
   const [filter, setFilter] = useState<string>("all");
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["notifications"],
     queryFn: () => api.listNotifications({ limit: 80 }),
+    enabled: !isExploreMode,
   });
 
   const invalidate = () => {
@@ -137,22 +142,43 @@ export default function NotificationsScreen() {
         </View>
 
         <View style={styles.actionsRow}>
-          {data && data.unread_count > 0 ? (
-            <TouchableOpacity style={styles.actionPill} onPress={() => markAllMut.mutate()}>
-              <CheckCheck size={14} color={colors.secondary} />
-              <Text style={styles.actionText}>Mark all read</Text>
-            </TouchableOpacity>
-          ) : null}
-          {data && data.items.length > 0 ? (
-            <HoldToConfirmButton
-              compact
-              label="Hold to Clear All"
-              holdingLabel="Clearing..."
-              onConfirm={() => clearAllMut.mutate()}
-              icon={<Trash2 size={13} color={colors.error} />}
-            />
-          ) : null}
+          {isExploreMode ? null : (
+            <>
+              {data && data.unread_count > 0 ? (
+                <TouchableOpacity style={styles.actionPill} onPress={() => markAllMut.mutate()}>
+                  <CheckCheck size={14} color={colors.secondary} />
+                  <Text style={styles.actionText}>Mark all read</Text>
+                </TouchableOpacity>
+              ) : null}
+              {data && data.items.length > 0 ? (
+                <HoldToConfirmButton
+                  compact
+                  label="Hold to Clear All"
+                  holdingLabel="Clearing..."
+                  onConfirm={() => clearAllMut.mutate()}
+                  icon={<Trash2 size={13} color={colors.error} />}
+                />
+              ) : null}
+            </>
+          )}
         </View>
+
+        {isExploreMode ? (
+          <Card style={{ gap: 12, padding: 20 }}>
+            <EmptyState
+              title="Notifications Locked"
+              subtitle={
+                admissionStatus === "pending_approval"
+                  ? "Your batch request is pending Admin approval. Notifications will unlock once approved."
+                  : "Join a batch and get Admin approval to receive class updates, homework & announcements."
+              }
+            />
+            {admissionStatus !== "pending_approval" ? (
+              <PrimaryButton title="Join a Batch" onPress={() => setJoinBatchModalOpen(true)} />
+            ) : null}
+          </Card>
+        ) : (
+        <>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
           {FILTERS.map((f) => (
@@ -223,6 +249,8 @@ export default function NotificationsScreen() {
               </TouchableOpacity>
             );
           })
+        )}
+        </>
         )}
       </ScrollView>
     </SafeAreaView>

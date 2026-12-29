@@ -12,12 +12,14 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation } from "@tanstack/react-query";
-import { Bot, Send, Sparkles, User } from "lucide-react-native";
+import { Bot, Lock, Send, Sparkles, User } from "lucide-react-native";
 import type { AiAssistantMessage } from "@coachingos/shared-types";
 import { api } from "@/services/api";
 import { readCache, writeCache } from "@/services/storage/sqlite";
 import { useAuthStore } from "@/store/authStore";
 import { useThemeColors } from "@/hooks/useThemeColors";
+import { useIsStudentExploreMode } from "@/components/ExploreBatchModal";
+import { PrimaryButton } from "@/components/ui/Primitives";
 import { FadeInSlide, LiquidHeart } from "@/components/ui/Motion";
 import { colors, radii, spacing } from "@/theme/tokens";
 
@@ -36,6 +38,8 @@ interface ChatBubble extends AiAssistantMessage {
 
 export default function StudentAiAssistantScreen() {
   const user = useAuthStore((s) => s.user);
+  const setJoinBatchModalOpen = useAuthStore((s) => s.setJoinBatchModalOpen);
+  const isExploreMode = useIsStudentExploreMode();
   const palette = useThemeColors();
   const firstName = user?.full_name?.split(" ")[0] ?? "Student";
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -150,6 +154,29 @@ export default function StudentAiAssistantScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 10 : 0}
       >
+        {isExploreMode ? (
+          <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 14 }}>
+            <View style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: palette.primaryLight, alignItems: "center", justifyContent: "center" }}>
+              <Lock size={30} color={palette.primary} />
+            </View>
+            <Text style={{ fontSize: 19, fontWeight: "900", color: palette.textPrimary, textAlign: "center" }}>
+              AI Assistant is Locked
+            </Text>
+            <Text style={{ fontSize: 13.5, color: palette.textSecondary, textAlign: "center", lineHeight: 20 }}>
+              {user?.admission_status === "pending_approval"
+                ? "Your batch request is pending Admin approval. Ashwin AI Assistant will unlock as soon as Admin approves your admission."
+                : "Join a batch and get Admin approval to chat with Ashwin AI Assistant for homework help, attendance & Physics/Maths doubts."}
+            </Text>
+            {user?.admission_status !== "pending_approval" ? (
+              <PrimaryButton
+                title="Join a Batch"
+                onPress={() => setJoinBatchModalOpen(true)}
+                style={{ width: "100%", marginTop: 4 }}
+              />
+            ) : null}
+          </View>
+        ) : (
+        <>
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={styles.chatList}
@@ -234,6 +261,8 @@ export default function StudentAiAssistantScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        </>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

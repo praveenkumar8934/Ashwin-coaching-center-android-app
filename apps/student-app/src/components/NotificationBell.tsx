@@ -15,6 +15,7 @@ import type { NotificationItem } from "@coachingos/shared-types";
 import { api } from "@/services/api";
 import { navigateFromNotification } from "@/services/notifications";
 import { useAuthStore } from "@/store/authStore";
+import { useIsStudentExploreMode } from "@/components/ExploreBatchModal";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import { Badge, EmptyState, PrimaryButton } from "@/components/ui/Primitives";
 import { GlidingSegmentedTabs, HoldToConfirmButton } from "@/components/ui/Motion";
@@ -22,6 +23,8 @@ import { colors, radii, spacing } from "@/theme/tokens";
 
 export function NotificationBell() {
   const user = useAuthStore((s) => s.user);
+  const setJoinBatchModalOpen = useAuthStore((s) => s.setJoinBatchModalOpen);
+  const isExploreMode = useIsStudentExploreMode();
   const palette = useThemeColors();
   const qc = useQueryClient();
 
@@ -32,7 +35,7 @@ export function NotificationBell() {
   const { data: unreadData } = useQuery({
     queryKey: ["unread-count"],
     queryFn: api.getUnreadNotificationCount,
-    enabled: Boolean(user),
+    enabled: Boolean(user) && !isExploreMode,
     refetchInterval: 60_000,
   });
 
@@ -43,7 +46,7 @@ export function NotificationBell() {
         unread_only: filter === "unread",
         limit: 40,
       }),
-    enabled: Boolean(user) && listOpen,
+    enabled: Boolean(user) && listOpen && !isExploreMode,
   });
 
   const markReadMut = useMutation({
@@ -92,12 +95,18 @@ export function NotificationBell() {
     <>
       <TouchableOpacity
         style={[styles.btn, { backgroundColor: palette.surface, borderColor: palette.border }]}
-        onPress={() => setListOpen(true)}
-        accessibilityLabel={`Notifications${count > 0 ? `, ${count} unread` : ""}`}
+        onPress={() => {
+          if (isExploreMode) {
+            setListOpen(true);
+            return;
+          }
+          setListOpen(true);
+        }}
+        accessibilityLabel={`Notifications${!isExploreMode && count > 0 ? `, ${count} unread` : ""}`}
         activeOpacity={0.75}
       >
         <Bell size={20} color={palette.secondary} />
-        {count > 0 ? (
+        {!isExploreMode && count > 0 ? (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{count > 99 ? "99+" : count}</Text>
           </View>
@@ -132,6 +141,29 @@ export function NotificationBell() {
               </TouchableOpacity>
             </View>
 
+            {isExploreMode ? (
+              <View style={{ paddingVertical: 20, gap: 12, alignItems: "center" }}>
+                <EmptyState
+                  title="Notifications Locked"
+                  subtitle={
+                    user?.admission_status === "pending_approval"
+                      ? "Your batch request is pending Admin approval. Notifications will unlock once approved."
+                      : "Join a batch and get Admin approval to receive class alerts, homework & announcements."
+                  }
+                />
+                {user?.admission_status !== "pending_approval" ? (
+                  <PrimaryButton
+                    title="Join a Batch"
+                    onPress={() => {
+                      setListOpen(false);
+                      setJoinBatchModalOpen(true);
+                    }}
+                    style={{ width: "100%" }}
+                  />
+                ) : null}
+              </View>
+            ) : (
+            <>
             <View style={{ marginBottom: 10 }}>
               <GlidingSegmentedTabs
                 value={filter}
@@ -231,6 +263,8 @@ export function NotificationBell() {
                 })
               )}
             </ScrollView>
+            </>
+            )}
           </View>
         </View>
       </Modal>
