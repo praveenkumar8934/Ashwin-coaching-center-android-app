@@ -52,6 +52,7 @@ export function ExploreBatchManager() {
   const setJustCreatedProfile = useAuthStore((s) => s.setJustCreatedProfile);
   const formOpen = useAuthStore((s) => s.joinBatchModalOpen);
   const setFormOpen = useAuthStore((s) => s.setJoinBatchModalOpen);
+  const preferredGrade = useAuthStore((s) => s.preferredGrade);
   const palette = useThemeColors();
   const qc = useQueryClient();
 
@@ -63,7 +64,7 @@ export function ExploreBatchManager() {
   const [phone, setPhone] = useState(
     user?.phone && !user.phone.startsWith("pending-") ? user.phone.replace("+91", "") : ""
   );
-  const [targetGrade, setTargetGrade] = useState("Class 10");
+  const [targetGrade, setTargetGrade] = useState(preferredGrade ?? "Class 10");
   const [batchId, setBatchId] = useState<string | null>(null);
 
   const { data: batches } = useQuery({

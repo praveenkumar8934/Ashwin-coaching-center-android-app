@@ -262,11 +262,17 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       parent_name?: string;
       parent_phone?: string;
       school_name?: string;
+      referral_code?: string;
       device_name: string;
       device_id: string;
     }) =>
       unwrap<AuthTokenResponse>(
         client.post("/api/v1/auth/email/register", { ...payload, client_type: "mobile" })
+      ),
+
+    verifyReferralCode: (code: string) =>
+      unwrap<{ valid: boolean; code: string; referrer_name: string; discount_percent: number }>(
+        client.get("/api/v1/auth/verify-referral", { params: { code } })
       ),
 
     getPublicBatches: () =>

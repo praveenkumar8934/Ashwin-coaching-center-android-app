@@ -61,6 +61,7 @@ class EmailRegisterPayload(BaseModel):
     parent_name: str | None = Field(default=None, max_length=150)
     parent_phone: str | None = Field(default=None, max_length=20)
     school_name: str | None = Field(default=None, max_length=150)
+    referral_code: str | None = Field(default=None, max_length=32)
     device_id: str = Field(min_length=4, max_length=120)
     device_name: str = Field(default="Android Device", max_length=150)
     client_type: Literal["mobile", "web"] = "mobile"

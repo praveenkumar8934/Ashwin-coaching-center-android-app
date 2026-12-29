@@ -12,6 +12,7 @@ interface AuthState {
   themeMode: "light" | "dark";
   justCreatedProfile: boolean;
   joinBatchModalOpen: boolean;
+  preferredGrade: string | null;
 
   setSession: (params: { user: UserProfile; accessToken: string; sessionId: string }) => void;
   updateUser: (user: UserProfile) => void;
@@ -22,6 +23,7 @@ interface AuthState {
   setThemeMode: (mode: "light" | "dark") => void;
   setJustCreatedProfile: (value: boolean) => void;
   setJoinBatchModalOpen: (value: boolean) => void;
+  setPreferredGrade: (grade: string | null) => void;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -35,6 +37,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   themeMode: "light",
   justCreatedProfile: false,
   joinBatchModalOpen: false,
+  preferredGrade: null,
 
   setSession: ({ user, accessToken, sessionId }) =>
     set({
@@ -64,4 +67,5 @@ export const useAuthStore = create<AuthState>((set) => ({
   setThemeMode: (themeMode) => set({ themeMode }),
   setJustCreatedProfile: (justCreatedProfile) => set({ justCreatedProfile }),
   setJoinBatchModalOpen: (joinBatchModalOpen) => set({ joinBatchModalOpen }),
+  setPreferredGrade: (preferredGrade) => set({ preferredGrade }),
 }));

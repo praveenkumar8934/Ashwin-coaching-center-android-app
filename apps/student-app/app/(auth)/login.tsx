@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
@@ -16,7 +17,7 @@ import { router } from "expo-router";
 import * as Device from "expo-device";
 import * as WebBrowser from "expo-web-browser";
 import { makeRedirectUri } from "expo-auth-session";
-import { CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from "lucide-react-native";
+import { CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck, Tag, User } from "lucide-react-native";
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { ALLOWED_STUDENT_APP_ROLES, API_BASE_URL, api, getDashboardRouteForRole } from "@/services/api";
 import { clearRefreshToken, getOrCreateDeviceId, saveRefreshToken } from "@/services/storage/secure-store";
@@ -28,7 +29,20 @@ import { colors, radii, spacing } from "@/theme/tokens";
 
 WebBrowser.maybeCompleteAuthSession();
 
-const GRADES = ["Class 8", "Class 9", "Class 10", "Class 11 Science", "Class 12 Science", "JEE / NEET"];
+const GRADES = [
+  "Class 1",
+  "Class 2",
+  "Class 3",
+  "Class 4",
+  "Class 5",
+  "Class 6",
+  "Class 7",
+  "Class 8",
+  "Class 9",
+  "Class 10",
+  "Class 11",
+  "Class 12",
+];
 
 export default function StudentAppLoginScreen() {
   const sessionExpiredBanner = useAuthStore((s) => s.sessionExpiredBanner);
@@ -46,6 +60,30 @@ export default function StudentAppLoginScreen() {
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [referralInput, setReferralInput] = useState("");
+  const [verifyingRef, setVerifyingRef] = useState(false);
+  const [verifiedRef, setVerifiedRef] = useState<{ code: string; referrer_name: string; discount_percent: number } | null>(null);
+  const [refError, setRefError] = useState<string | null>(null);
+
+  const handleVerifyReferral = async () => {
+    const clean = referralInput.trim().toUpperCase();
+    if (clean.length < 3) {
+      setRefError("Enter a valid referral code.");
+      setVerifiedRef(null);
+      return;
+    }
+    setVerifyingRef(true);
+    setRefError(null);
+    try {
+      const res = await api.verifyReferralCode(clean);
+      setVerifiedRef({ code: res.code, referrer_name: res.referrer_name, discount_percent: res.discount_percent });
+    } catch (e) {
+      setVerifiedRef(null);
+      setRefError(e instanceof Error ? e.message : "Invalid referral code.");
+    } finally {
+      setVerifyingRef(false);
+    }
+  };
 
   const completeSessionLogin = async (tokens: Awaited<ReturnType<typeof api.emailLogin>>) => {
     if (!ALLOWED_STUDENT_APP_ROLES.has(tokens.user.role_code)) {
@@ -106,9 +144,11 @@ export default function StudentAppLoginScreen() {
           email: cleanEmail,
           password,
           account_role: "student",
+          ...(verifiedRef ? { referral_code: verifiedRef.code } : {}),
           device_id: deviceId,
           device_name: deviceName,
         });
+        useAuthStore.getState().setPreferredGrade(targetGrade);
         useAuthStore.getState().setJustCreatedProfile(true);
         await completeSessionLogin(tokens);
         return;
@@ -355,6 +395,56 @@ export default function StudentAppLoginScreen() {
                       {showConfirmPassword ? <EyeOff size={18} color={colors.textMuted} /> : <Eye size={18} color={colors.textMuted} />}
                     </TouchableOpacity>
                   </View>
+
+                  <Text style={[styles.label, { marginTop: 12 }]}>Referral Code (Optional)</Text>
+                  <View style={[styles.inputRow, focusedField === "referral" && styles.inputRowFocused]}>
+                    <Tag size={18} color={verifiedRef ? colors.success : focusedField === "referral" ? colors.secondary : colors.textMuted} />
+                    <TextInput
+                      style={styles.input}
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      placeholder="e.g. ASH1234"
+                      placeholderTextColor={colors.textMuted}
+                      value={referralInput}
+                      onChangeText={(txt) => {
+                        setReferralInput(txt);
+                        if (verifiedRef) setVerifiedRef(null);
+                        if (refError) setRefError(null);
+                      }}
+                      onFocus={() => setFocusedField("referral")}
+                      onBlur={() => setFocusedField(null)}
+                    />
+                    {verifiedRef ? (
+                      <CheckCircle2 size={20} color={colors.success} />
+                    ) : (
+                      <TouchableOpacity
+                        onPress={() => { void handleVerifyReferral(); }}
+                        disabled={verifyingRef || !referralInput.trim()}
+                        style={{
+                          backgroundColor: colors.primary,
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 10,
+                          opacity: !referralInput.trim() ? 0.5 : 1,
+                        }}
+                      >
+                        {verifyingRef ? (
+                          <ActivityIndicator size="small" color={colors.white} />
+                        ) : (
+                          <Text style={{ color: colors.white, fontSize: 12, fontWeight: "700" }}>Verify</Text>
+                        )}
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                  {verifiedRef ? (
+                    <Text style={{ color: colors.success, fontSize: 12.5, fontWeight: "700", marginTop: 6 }}>
+                      Referred by {verifiedRef.referrer_name} ({verifiedRef.discount_percent}% fee discount)
+                    </Text>
+                  ) : refError ? (
+                    <Text style={{ color: colors.error, fontSize: 12, fontWeight: "600", marginTop: 6 }}>
+                      {refError}
+                    </Text>
+                  ) : null}
                 </>
               ) : null}
 

@@ -29,7 +29,7 @@ from app.core.security import (
     verify_otp_hash,
     verify_password,
 )
-from app.models import AuthSession, Batch, DevicePushToken, Enquiry, OtpChallenge, RefreshToken, Role, TeacherRequest, User, UserRole
+from app.models import AuthSession, Batch, DevicePushToken, Enquiry, OtpChallenge, ReferralCoupon, RefreshToken, Role, Student, TeacherRequest, User, UserRole
 from app.schemas import (
     EmailLoginPayload,
     EmailRegisterPayload,
@@ -469,6 +469,18 @@ def email_register_student(
             background_tasks=background_tasks,
         )
 
+    if payload.referral_code and payload.referral_code.strip():
+        clean_ref = payload.referral_code.strip().upper()
+        coupon = db.scalar(
+            select(ReferralCoupon).where(
+                func.upper(ReferralCoupon.code) == clean_ref,
+                ReferralCoupon.is_active.is_(True),
+            )
+        )
+        if not coupon:
+            raise AppError(404, "COUPON_INVALID", "Referral code is invalid or inactive.")
+        coupon.used_count += 1
+
     data = _issue_user_session(
         db,
         user,
@@ -479,6 +491,39 @@ def email_register_student(
         audit_action="auth.email_student_registered",
     )
     return ok(data, request)
+
+
+@router.get("/verify-referral")
+def verify_referral_code(
+    request: Request,
+    code: str = Query(min_length=3, max_length=32),
+    db: Session = Depends(get_db),
+):
+    clean_code = code.strip().upper()
+    coupon = db.scalar(
+        select(ReferralCoupon).where(
+            func.upper(ReferralCoupon.code) == clean_code,
+            ReferralCoupon.is_active.is_(True),
+        )
+    )
+    if not coupon:
+        raise AppError(404, "COUPON_INVALID", "Referral code not found or inactive.")
+
+    referrer_name = "Ashwin Coaching Institute"
+    if coupon.referrer_student_id:
+        st = db.get(Student, coupon.referrer_student_id)
+        if st:
+            referrer_name = st.full_name
+
+    return ok(
+        {
+            "valid": True,
+            "code": coupon.code,
+            "referrer_name": referrer_name,
+            "discount_percent": coupon.discount_percent,
+        },
+        request,
+    )
 
 
 @router.get("/public-batches")
