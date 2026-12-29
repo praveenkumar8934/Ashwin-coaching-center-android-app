@@ -80,6 +80,7 @@ export default function AdminTabLayout() {
       <Tabs.Screen name="gallery" options={{ href: null, tabBarItemStyle: { display: "none" } }} />
       <Tabs.Screen name="events" options={{ href: null, tabBarItemStyle: { display: "none" } }} />
       <Tabs.Screen name="access-control" options={{ href: null, tabBarItemStyle: { display: "none" } }} />
+      <Tabs.Screen name="ai-assistant" options={{ href: null, tabBarItemStyle: { display: "none" } }} />
       <Tabs.Screen name="settings" options={{ href: null, tabBarItemStyle: { display: "none" } }} />
     </Tabs>
   );

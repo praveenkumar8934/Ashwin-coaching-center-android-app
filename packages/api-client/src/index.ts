@@ -24,6 +24,7 @@ import type {
   ExamItem,
   ExamMarkEntry,
   ExpenseItem,
+  FacultyRatingItem,
   FeeInvoiceItem,
   FlashcardItem,
   HomeworkSubmissionItem,
@@ -38,6 +39,7 @@ import type {
   ParentWeeklyReport,
   SendNotificationPayload,
   StarStudentItem,
+  StudentAdmitCard,
   StudentReportCard,
   TeacherRequestItem,
   OtpRequestResponse,
@@ -834,6 +836,12 @@ export function createCoachingApiClient(config: ApiClientConfig) {
     updateEnquiryFollowup: (enquiryId: string, payload: { follow_up_date?: string | null; lead_tag: "hot" | "warm" | "cold"; follow_up_notes?: string }) =>
       unwrap<{ id: string; lead_tag: string }>(client.patch(`/api/v1/admin/enquiries/${enquiryId}/followup`, payload)),
     getStarStudents: () => unwrap<StarStudentItem[]>(client.get("/api/v1/admin/star-students")),
+    getAdmitCard: (studentId: string) => unwrap<StudentAdmitCard>(client.get(`/api/v1/student/admit-card/${studentId}`)),
+    submitFacultyRating: (payload: { teacher_name: string; subject_name: string; rating: number; feedback?: string }) =>
+      unwrap<{ id: string; submitted: boolean }>(client.post("/api/v1/student/faculty-ratings", payload)),
+    listFacultyRatings: () => unwrap<FacultyRatingItem[]>(client.get("/api/v1/admin/faculty-ratings")),
+    chatWithAdminAiAssistant: (payload: { message: string; history?: AiAssistantMessage[] }) =>
+      unwrap<AiAssistantReply>(client.post("/api/v1/admin/ai-assistant/chat", payload)),
   };
 }
 

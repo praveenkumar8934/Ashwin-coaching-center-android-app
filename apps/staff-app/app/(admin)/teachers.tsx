@@ -28,6 +28,7 @@ export default function TeachersScreen() {
 
   const { data: batches } = useQuery({ queryKey: ["batches"], queryFn: api.listBatches });
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({ queryKey: ["teachers"], queryFn: api.listTeachers });
+  const { data: ratings } = useQuery({ queryKey: ["admin-faculty-ratings"], queryFn: api.listFacultyRatings });
 
   const updateMut = useMutation({
     mutationFn: () =>
@@ -111,6 +112,21 @@ export default function TeachersScreen() {
             </TouchableOpacity>
           ))
         )}
+
+        {ratings && ratings.length > 0 ? (
+          <>
+            <Text style={[styles.title, { color: palette.textPrimary, fontSize: 16, marginTop: 8 }]}>Private Faculty Ratings (Students)</Text>
+            {ratings.slice(0, 10).map((r) => (
+              <Card key={r.id} style={{ gap: 4 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={[styles.name, { color: palette.textPrimary }]}>{r.teacher_name} · {r.subject_name}</Text>
+                  <Badge label={`${r.rating} ★`} tone={r.rating >= 4 ? "green" : r.rating >= 3 ? "amber" : "red"} />
+                </View>
+                {r.feedback ? <Text style={[styles.sub, { color: palette.textSecondary }]}>{r.feedback}</Text> : null}
+              </Card>
+            ))}
+          </>
+        ) : null}
       </ScrollView>
 
       {/* Manage Teacher Modal */}

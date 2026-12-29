@@ -15,6 +15,7 @@ from app.models import (
     Batch,
     Exam,
     ExamResult,
+    FacultyRating,
     Flashcard,
     HomeworkAssignment,
     HomeworkSubmission,
@@ -777,3 +778,73 @@ def submit_institute_review(
         },
         request,
     )
+
+
+class FacultyRatingPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    teacher_name: str = Field(min_length=2, max_length=150)
+    subject_name: str = Field(min_length=2, max_length=80)
+    rating: int = Field(ge=1, le=5)
+    feedback: str = Field(default="", max_length=500)
+
+
+@router.get("/student/admit-card/{student_id}")
+def get_student_admit_card(
+    student_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    student = _assert_student_or_parent_access(db, ctx, student_id)
+    batch = db.get(Batch, student.batch_id) if student.batch_id else None
+    exams = (
+        db.scalars(
+            select(Exam)
+            .where(Exam.batch_id == student.batch_id, Exam.exam_date >= datetime.now(UTC).date())
+            .order_by(Exam.exam_date.asc())
+        ).all()
+        if student.batch_id
+        else []
+    )
+    return ok(
+        {
+            "student_id": student.id,
+            "student_name": student.full_name,
+            "admission_number": student.admission_number,
+            "roll_number": f"ROLL-{student.admission_number}",
+            "grade_name": student.grade_name,
+            "batch_name": batch.name if batch else "Unassigned",
+            "exam_center": "Ashwin Coaching Center — Main Campus",
+            "exams": [
+                {
+                    "id": ex.id,
+                    "title": ex.title,
+                    "subject_name": ex.subject_name,
+                    "exam_date": ex.exam_date.isoformat(),
+                    "max_marks": float(ex.max_marks),
+                    "room_name": "Hall A",
+                }
+                for ex in exams
+            ],
+        },
+        request,
+    )
+
+
+@router.post("/student/faculty-ratings", status_code=201)
+def submit_faculty_rating(
+    payload: FacultyRatingPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("student")),
+    db: Session = Depends(get_db),
+):
+    fr = FacultyRating(
+        student_user_id=ctx.user.id,
+        teacher_name=payload.teacher_name.strip(),
+        subject_name=payload.subject_name.strip(),
+        rating=payload.rating,
+        feedback=payload.feedback.strip(),
+    )
+    db.add(fr)
+    db.commit()
+    return ok({"id": fr.id, "submitted": True}, request)

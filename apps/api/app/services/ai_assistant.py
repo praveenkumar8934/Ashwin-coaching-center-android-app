@@ -532,3 +532,154 @@ def generate_ai_reply(
         "source": "coachingos_ai",
         "suggestions": suggestions,
     }
+
+
+def generate_admin_ai_reply(
+    db: Session,
+    message: str,
+    history: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    from app.models import Enquiry, Expense, LeaveRequest, Payment, StaffProfile, StudentDoubt
+
+    today = date.today()
+    month_start = today.replace(day=1)
+
+    total_students = db.scalar(select(func.count(Student.id))) or 0
+    active_students = db.scalar(select(func.count(Student.id)).where(Student.status == "active")) or 0
+    total_teachers = db.scalar(select(func.count(StaffProfile.id)).where(StaffProfile.is_teacher.is_(True), StaffProfile.status == "active")) or 0
+    total_batches = db.scalar(select(func.count(Batch.id)).where(Batch.status == "active")) or 0
+
+    att_total = db.scalar(select(func.count(StudentAttendance.id)).where(StudentAttendance.attendance_date == today)) or 0
+    att_present = (
+        db.scalar(
+            select(func.count(StudentAttendance.id)).where(
+                StudentAttendance.attendance_date == today,
+                StudentAttendance.status.in_(["present", "late"]),
+            )
+        )
+        or 0
+    )
+    att_absent = (
+        db.scalar(
+            select(func.count(StudentAttendance.id)).where(
+                StudentAttendance.attendance_date == today,
+                StudentAttendance.status == "absent",
+            )
+        )
+        or 0
+    )
+    absent_names = list(
+        db.scalars(
+            select(Student.full_name)
+            .join(StudentAttendance, StudentAttendance.student_id == Student.id)
+            .where(StudentAttendance.attendance_date == today, StudentAttendance.status == "absent")
+            .limit(10)
+        ).all()
+    )
+
+    pending_fees_paise = (
+        db.scalar(
+            select(func.coalesce(func.sum(FeeInvoice.balance_paise), 0)).where(
+                FeeInvoice.status.in_(["issued", "partially_paid", "overdue"])
+            )
+        )
+        or 0
+    )
+    monthly_collected_paise = (
+        db.scalar(
+            select(func.coalesce(func.sum(Payment.amount_paise), 0)).where(
+                Payment.status == "captured",
+                Payment.paid_at >= month_start,
+            )
+        )
+        or 0
+    )
+    monthly_expenses_paise = (
+        db.scalar(
+            select(func.coalesce(func.sum(Expense.amount_paise), 0)).where(Expense.expense_date >= month_start)
+        )
+        or 0
+    )
+    pending_enquiries = db.scalar(select(func.count(Enquiry.id)).where(Enquiry.status.in_(["new", "pending_approval"]))) or 0
+    pending_leaves = db.scalar(select(func.count(LeaveRequest.id)).where(LeaveRequest.status == "pending")) or 0
+    open_doubts = db.scalar(select(func.count(StudentDoubt.id)).where(StudentDoubt.status == "open")) or 0
+
+    ctx = {
+        "name": "Admin",
+        "grade": "Institute Control",
+        "batch": f"{total_batches} active batches",
+        "today": today.isoformat(),
+        "total_students": int(total_students),
+        "active_students": int(active_students),
+        "inactive_students": max(0, int(total_students) - int(active_students)),
+        "total_teachers": int(total_teachers),
+        "today_attendance": f"{att_present}/{att_total} present, {att_absent} absent",
+        "absent_students": absent_names,
+        "pending_fees_inr": round(int(pending_fees_paise) / 100, 2),
+        "monthly_collected_inr": round(int(monthly_collected_paise) / 100, 2),
+        "monthly_expenses_inr": round(int(monthly_expenses_paise) / 100, 2),
+        "pending_enquiries": int(pending_enquiries),
+        "pending_leaves": int(pending_leaves),
+        "open_doubts": int(open_doubts),
+    }
+
+    settings = get_settings()
+    hist = history or []
+    admin_prompt = f"[ADMIN LIVE INSTITUTE DATA: {json.dumps(ctx)}]\nAdmin question: {message}"
+
+    if settings.openrouter_api_key.strip():
+        or_res = _call_openrouter(settings.openrouter_api_key.strip(), admin_prompt, hist, ctx)
+        if or_res:
+            return {
+                "reply": or_res[0],
+                "source": f"openrouter:{or_res[1]}",
+                "suggestions": ["Today's Attendance", "Pending Fees", "Pending Requests", "Monthly Revenue"],
+            }
+
+    if settings.gemini_api_key.strip():
+        gem_text = _call_gemini(settings.gemini_api_key.strip(), admin_prompt, hist, ctx)
+        if gem_text:
+            return {
+                "reply": gem_text,
+                "source": "gemini",
+                "suggestions": ["Today's Attendance", "Pending Fees", "Pending Requests", "Monthly Revenue"],
+            }
+
+    q = message.lower()
+    if any(k in q for k in ("fee", "due", "pending", "revenue", "money", "collect", "expense")):
+        reply = (
+            f"Financial Overview ({today.isoformat()}):\n"
+            f"• Monthly Fee Collection: Rs. {ctx['monthly_collected_inr']:,.0f}\n"
+            f"• Total Pending Fee Dues: Rs. {ctx['pending_fees_inr']:,.0f}\n"
+            f"• Monthly Expenses: Rs. {ctx['monthly_expenses_inr']:,.0f}"
+        )
+    elif any(k in q for k in ("attend", "absent", "present", "today")):
+        abs_str = ", ".join(absent_names) if absent_names else "None marked absent yet"
+        reply = (
+            f"Today's Attendance ({today.isoformat()}):\n"
+            f"• Present: {att_present} / {att_total} marked\n"
+            f"• Absent: {att_absent}\n"
+            f"• Absent Students: {abs_str}"
+        )
+    elif any(k in q for k in ("request", "enquiry", "admission", "leave", "doubt", "pending")):
+        reply = (
+            "Pending Approvals & Inbox:\n"
+            f"• Admission / Student Enquiries: {pending_enquiries}\n"
+            f"• Pending Leave Requests: {pending_leaves}\n"
+            f"• Open Student Doubts: {open_doubts}"
+        )
+    else:
+        reply = (
+            f"Ashwin Coaching Live Summary ({today.isoformat()}):\n"
+            f"• Students: {active_students} active ({ctx['inactive_students']} inactive) across {total_batches} batches\n"
+            f"• Teachers: {total_teachers} active faculty\n"
+            f"• Today's Attendance: {att_present}/{att_total} present, {att_absent} absent\n"
+            f"• Monthly Collection: Rs. {ctx['monthly_collected_inr']:,.0f} | Pending Dues: Rs. {ctx['pending_fees_inr']:,.0f}\n"
+            f"• Pending Enquiries: {pending_enquiries} | Leaves: {pending_leaves} | Open Doubts: {open_doubts}"
+        )
+
+    return {
+        "reply": reply,
+        "source": "coachingos_admin_ai",
+        "suggestions": ["Today's Attendance", "Pending Fees", "Pending Requests", "Institute Summary"],
+    }

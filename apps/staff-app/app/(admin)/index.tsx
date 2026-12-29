@@ -121,9 +121,13 @@ export default function AdminDashboardScreen() {
 
         {/* Quick Actions — Student, Teacher, Fees, Notice + Live Requests */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
-          <MagneticButton style={[styles.quickPill, { backgroundColor: palette.primary, borderColor: palette.primary }]} onPress={() => router.push("/(admin)/students/new")}>
-            <Plus size={15} color={colors.white} />
-            <Text style={[styles.quickText, { color: colors.white }]}>Student</Text>
+          <MagneticButton style={[styles.quickPill, { backgroundColor: palette.primary, borderColor: palette.primary }]} onPress={() => router.push("/(admin)/ai-assistant")}>
+            <Megaphone size={15} color={colors.white} />
+            <Text style={[styles.quickText, { color: colors.white }]}>Admin AI</Text>
+          </MagneticButton>
+          <MagneticButton style={[styles.quickPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/(admin)/students/new")}>
+            <Plus size={15} color={palette.primary} />
+            <Text style={[styles.quickText, { color: palette.textPrimary }]}>Student</Text>
           </MagneticButton>
           <MagneticButton style={[styles.quickPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => router.push("/(admin)/teachers")}>
             <Users size={15} color={palette.secondary} />

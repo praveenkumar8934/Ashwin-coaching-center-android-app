@@ -826,6 +826,33 @@ export interface StarStudentItem {
   attendance_pct: number;
 }
 
+export interface StudentAdmitCard {
+  student_id: string;
+  student_name: string;
+  admission_number: string;
+  roll_number: string;
+  grade_name: string;
+  batch_name: string;
+  exam_center: string;
+  exams: Array<{
+    id: string;
+    title: string;
+    subject_name: string;
+    exam_date: string;
+    max_marks: number;
+    room_name: string;
+  }>;
+}
+
+export interface FacultyRatingItem {
+  id: string;
+  teacher_name: string;
+  subject_name: string;
+  rating: number;
+  feedback: string;
+  created_at: string;
+}
+
 export interface SyllabusTopicItem {
   id: string;
   batch_id: string;

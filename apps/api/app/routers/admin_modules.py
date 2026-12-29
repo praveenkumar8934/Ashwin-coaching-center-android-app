@@ -23,6 +23,7 @@ from app.models import (
     Enquiry,
     Exam,
     ExamResult,
+    FacultyRating,
     FeeInvoice,
     FeeStructure,
     GalleryItem,
@@ -1241,3 +1242,45 @@ def get_star_students(
         )
     scored.sort(key=lambda x: x["points"], reverse=True)
     return ok(scored[:5], request)
+
+
+@router.get("/faculty-ratings")
+def list_faculty_ratings_admin(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(select(FacultyRating).order_by(FacultyRating.created_at.desc()).limit(50)).all()
+    return ok(
+        [
+            {
+                "id": r.id,
+                "teacher_name": r.teacher_name,
+                "subject_name": r.subject_name,
+                "rating": r.rating,
+                "feedback": r.feedback,
+                "created_at": r.created_at.isoformat().replace("+00:00", "Z"),
+            }
+            for r in rows
+        ],
+        request,
+    )
+
+
+class AdminAiChatPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(min_length=1, max_length=2000)
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=12)
+
+
+@router.post("/ai-assistant/chat")
+def admin_ai_assistant_chat(
+    payload: AdminAiChatPayload,
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    from app.services.ai_assistant import generate_admin_ai_reply
+
+    result = generate_admin_ai_reply(db, payload.message, history=payload.history)
+    return ok(result, request)

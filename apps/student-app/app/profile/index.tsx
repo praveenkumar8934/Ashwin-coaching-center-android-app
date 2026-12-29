@@ -89,6 +89,28 @@ export default function StudentProfileScreen() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
+  const [facOpen, setFacOpen] = useState(false);
+  const [facTeacher, setFacTeacher] = useState("");
+  const [facSubject, setFacSubject] = useState("Physics");
+  const [facStars, setFacStars] = useState(5);
+  const [facNote, setFacNote] = useState("");
+
+  const facMut = useMutation({
+    mutationFn: () =>
+      api.submitFacultyRating({
+        teacher_name: facTeacher.trim(),
+        subject_name: facSubject.trim(),
+        rating: facStars,
+        feedback: facNote.trim(),
+      }),
+    onSuccess: () => {
+      setFacOpen(false);
+      setFacTeacher("");
+      setFacNote("");
+      Alert.alert("Feedback Sent", "Your private faculty rating was sent to Admin.");
+    },
+    onError: (e) => Alert.alert("Error", (e as Error).message),
+  });
 
   const reviewMut = useMutation({
     mutationFn: () => api.submitReview({ rating: reviewRating, comment: reviewComment.trim(), class_label: user?.profile_details?.grade_name ?? undefined }),
@@ -347,6 +369,13 @@ export default function StudentProfileScreen() {
             <Text style={[styles.rowLabel, { color: palette.textPrimary, flex: 1 }]}>Write a Coaching Review</Text>
             <ChevronRight size={18} color={palette.textMuted} />
           </TouchableOpacity>
+          {user.role_code === "student" ? (
+            <TouchableOpacity style={[styles.row, styles.rowBorder, { borderTopColor: palette.border }]} onPress={() => setFacOpen(true)}>
+              <ShieldCheck size={18} color={palette.secondary} />
+              <Text style={[styles.rowLabel, { color: palette.textPrimary, flex: 1 }]}>Rate Faculty (Private to Admin)</Text>
+              <ChevronRight size={18} color={palette.textMuted} />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {referral ? (
@@ -727,6 +756,74 @@ export default function StudentProfileScreen() {
                   return;
                 }
                 reviewMut.mutate();
+              }}
+              style={{ marginTop: 10 }}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Private Faculty Rating Modal */}
+      <Modal visible={facOpen} transparent animationType="slide" onRequestClose={() => setFacOpen(false)}>
+        <View style={styles.backdrop}>
+          <View style={[styles.sheet, { backgroundColor: palette.surface }]}>
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, { color: palette.textPrimary }]}>Private Faculty Rating</Text>
+              <TouchableOpacity onPress={() => setFacOpen(false)}>
+                <X size={20} color={palette.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 12, color: palette.textSecondary }}>Only Admin can view this rating.</Text>
+            <TextInput
+              style={[styles.input, { color: palette.textPrimary, borderColor: palette.border, backgroundColor: palette.background, marginTop: 6 }]}
+              placeholder="Teacher Name"
+              placeholderTextColor={palette.textMuted}
+              value={facTeacher}
+              onChangeText={setFacTeacher}
+            />
+            <TextInput
+              style={[styles.input, { color: palette.textPrimary, borderColor: palette.border, backgroundColor: palette.background, marginTop: 6 }]}
+              placeholder="Subject (e.g., Physics)"
+              placeholderTextColor={palette.textMuted}
+              value={facSubject}
+              onChangeText={setFacSubject}
+            />
+            <View style={{ flexDirection: "row", gap: 8, marginVertical: 8 }}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <TouchableOpacity
+                  key={star}
+                  onPress={() => setFacStars(star)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 9,
+                    borderRadius: 10,
+                    alignItems: "center",
+                    backgroundColor: facStars >= star ? palette.primaryLight : palette.background,
+                    borderWidth: 1,
+                    borderColor: facStars >= star ? palette.primary : palette.border,
+                  }}
+                >
+                  <Text style={{ fontWeight: "800", color: facStars >= star ? palette.primary : palette.textMuted }}>{star} ★</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              style={[styles.input, { height: 80, textAlignVertical: "top", paddingTop: 10, color: palette.textPrimary, borderColor: palette.border, backgroundColor: palette.background }]}
+              multiline
+              placeholder="Teaching clarity / pace feedback (optional)"
+              placeholderTextColor={palette.textMuted}
+              value={facNote}
+              onChangeText={setFacNote}
+            />
+            <PrimaryButton
+              title="Submit Privately"
+              loading={facMut.isPending}
+              onPress={() => {
+                if (facTeacher.trim().length < 2) {
+                  Alert.alert("Teacher Name Required", "Please enter the teacher's name.");
+                  return;
+                }
+                facMut.mutate();
               }}
               style={{ marginTop: 10 }}
             />
