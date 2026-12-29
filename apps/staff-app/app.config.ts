@@ -59,6 +59,12 @@ const config: ExpoConfig = {
         color: "#173B68",
       },
     ],
+    [
+      "expo-camera",
+      {
+        cameraPermission: "Allow Ashwin Coaching to scan student QR codes for attendance.",
+      },
+    ],
   ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "https://ashwin-coaching-api.vercel.app",

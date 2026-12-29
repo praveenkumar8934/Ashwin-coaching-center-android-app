@@ -3,12 +3,13 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, Touchab
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CloudOff, CloudUpload, Layers, QrCode, Trash2 } from "lucide-react-native";
+import { Camera, ChevronRight, CloudOff, CloudUpload, Layers, QrCode, Trash2 } from "lucide-react-native";
 import { api } from "@/services/api";
 import { listPendingAttendanceDrafts, removePendingAttendanceDraft } from "@/services/storage/sqlite";
 import { syncPendingAttendanceDrafts } from "@/services/sync/attendanceSync";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
 import { HoldToConfirmButton } from "@/components/ui/Motion";
+import { QrAttendanceScannerModal } from "@/components/QrAttendanceScannerModal";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
@@ -17,11 +18,13 @@ export default function TeacherAttendanceHubScreen() {
   const palette = useThemeColors();
   const [syncing, setSyncing] = useState(false);
   const [qrInput, setQrInput] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const qrMut = useMutation({
-    mutationFn: () => api.qrAttendanceCheckin(qrInput.trim()),
+    mutationFn: (payload?: string) => api.qrAttendanceCheckin((payload ?? qrInput).trim()),
     onSuccess: (res) => {
       setQrInput("");
+      setScannerOpen(false);
       void qc.invalidateQueries({ queryKey: ["dashboard", "teacher"] });
       Alert.alert("Marked Present!", `${res.student_name} (${res.admission_number}) checked in for ${res.attendance_date}.`);
     },
@@ -107,11 +110,34 @@ export default function TeacherAttendanceHubScreen() {
                   Alert.alert("Enter ID", "Enter student admission number or QR payload.");
                   return;
                 }
-                qrMut.mutate();
+                qrMut.mutate(qrInput.trim());
               }}
             />
+            <TouchableOpacity
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: radii.md,
+                backgroundColor: palette.primaryLight,
+                borderWidth: 1,
+                borderColor: palette.border,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              activeOpacity={0.8}
+              onPress={() => setScannerOpen(true)}
+            >
+              <Camera size={20} color={palette.primary} />
+            </TouchableOpacity>
           </View>
         </Card>
+
+        <QrAttendanceScannerModal
+          visible={scannerOpen}
+          onClose={() => setScannerOpen(false)}
+          isSubmitting={qrMut.isPending}
+          onScanned={(payload) => qrMut.mutate(payload)}
+        />
 
         {drafts && drafts.length > 0 ? (
           <Card style={styles.offlineCard}>

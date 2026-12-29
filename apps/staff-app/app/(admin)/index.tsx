@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import { Alert, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Alert, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,6 +12,7 @@ import {
   CalendarCheck,
   CalendarHeart,
   CalendarOff,
+  Camera,
   Check,
   CheckSquare,
   Clock,
@@ -26,6 +27,7 @@ import {
   Layers,
   Megaphone,
   MessageCircle,
+  QrCode,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -40,9 +42,10 @@ import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { useThemeColors } from "@/hooks/useThemeColors";
-import { Badge, Card, EmptyState, ErrorState, KpiTile, SkeletonBox } from "@/components/ui/Primitives";
+import { Badge, Card, EmptyState, ErrorState, KpiTile, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
 import { PulseDot, SkeletonHandoff } from "@/components/ui/Motion";
 import { NotificationBell } from "@/components/NotificationBell";
+import { QrAttendanceScannerModal } from "@/components/QrAttendanceScannerModal";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 const CUBE_SIZE = 84;
@@ -52,7 +55,8 @@ const CUBE_STEP = CUBE_SIZE + CUBE_GAP;
 type QuickCubeItem = {
   key: string;
   label: string;
-  route: string;
+  route?: string;
+  onPress?: () => void;
   tint: string;
   bgTint: string;
   icon: (color: string) => React.ReactNode;
@@ -123,7 +127,13 @@ function FloatingCubeDock({ items, palette }: { items: QuickCubeItem[]; palette:
     <TouchableOpacity
       key={`${item.key}-${copyIdx}`}
       activeOpacity={0.78}
-      onPress={() => router.push(item.route as never)}
+      onPress={() => {
+        if (item.onPress) {
+          item.onPress();
+        } else if (item.route) {
+          router.push(item.route as never);
+        }
+      }}
       style={[
         styles.cubeCard,
         {
@@ -182,6 +192,19 @@ export default function AdminDashboardScreen() {
   const t = useT();
   const palette = useThemeColors();
   const qc = useQueryClient();
+  const [qrInput, setQrInput] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
+
+  const qrMut = useMutation({
+    mutationFn: (payload?: string) => api.qrAttendanceCheckin((payload ?? qrInput).trim()),
+    onSuccess: (res) => {
+      setQrInput("");
+      setScannerOpen(false);
+      void qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
+      Alert.alert("Marked Present!", `${res.student_name} (${res.admission_number}) checked in for ${res.attendance_date}.`);
+    },
+    onError: (e) => Alert.alert("Check-in Failed", (e as Error).message),
+  });
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["dashboard", "admin"],
     queryFn: api.getAdminDashboard,
@@ -208,6 +231,7 @@ export default function AdminDashboardScreen() {
 
   const quickCubes: QuickCubeItem[] = [
     { key: "ai", label: "Admin AI", route: "/(admin)/ai-assistant", tint: colors.white, bgTint: "rgba(255,255,255,0.18)", highlight: true, icon: (c) => <Sparkles size={20} color={c} /> },
+    { key: "qr-scan", label: "QR Scan", onPress: () => setScannerOpen(true), tint: "#16A34A", bgTint: "rgba(22,163,74,0.12)", icon: (c) => <Camera size={20} color={c} /> },
     { key: "add-student", label: "+ Student", route: "/(admin)/students/new", tint: "#2563EB", bgTint: "rgba(37,99,235,0.12)", icon: (c) => <UserPlus size={20} color={c} /> },
     { key: "students", label: "Students", route: "/(admin)/students", tint: "#0EA5E9", bgTint: "rgba(14,165,233,0.12)", icon: (c) => <GraduationCap size={20} color={c} /> },
     { key: "teachers", label: "Teachers", route: "/(admin)/teachers", tint: "#7C3AED", bgTint: "rgba(124,58,237,0.12)", icon: (c) => <Users size={20} color={c} /> },
@@ -369,6 +393,67 @@ export default function AdminDashboardScreen() {
                 <KpiTile label="Open Enquiries" value={String(data.open_enquiries)} hint="Leads & admissions" icon={<UserPlus size={16} color={colors.secondary} />} tone="blue" />
               </View>
             </View>
+
+            {/* Admin QR / ID Quick Check-In */}
+            <Card style={{ gap: 10 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <QrCode size={18} color={palette.primary} />
+                <Text style={{ fontSize: 14, fontWeight: "800", color: palette.textPrimary }}>QR / ID Quick Check-In (2s)</Text>
+              </View>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <TextInput
+                  style={{
+                    flex: 1,
+                    height: 44,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    borderRadius: radii.md,
+                    paddingHorizontal: 10,
+                    color: palette.textPrimary,
+                    backgroundColor: palette.surfaceAlt,
+                  }}
+                  placeholder="Admission No. or QR code (ACC-STU:...)"
+                  placeholderTextColor={palette.textMuted}
+                  autoCapitalize="characters"
+                  value={qrInput}
+                  onChangeText={setQrInput}
+                />
+                <PrimaryButton
+                  title="Mark"
+                  loading={qrMut.isPending}
+                  onPress={() => {
+                    if (!qrInput.trim()) {
+                      Alert.alert("Enter ID", "Enter student admission number or QR payload.");
+                      return;
+                    }
+                    qrMut.mutate(qrInput.trim());
+                  }}
+                />
+                <TouchableOpacity
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: radii.md,
+                    backgroundColor: palette.primaryLight,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                  activeOpacity={0.8}
+                  onPress={() => setScannerOpen(true)}
+                >
+                  <Camera size={20} color={palette.primary} />
+                </TouchableOpacity>
+              </View>
+            </Card>
+
+            <QrAttendanceScannerModal
+              visible={scannerOpen}
+              onClose={() => setScannerOpen(false)}
+              isSubmitting={qrMut.isPending}
+              onScanned={(payload) => qrMut.mutate(payload)}
+            />
 
             {/* Real-time Student Requests */}
             <View style={styles.sectionHeader}>
