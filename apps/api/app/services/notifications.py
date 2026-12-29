@@ -33,7 +33,6 @@ from app.models import (
 logger = logging.getLogger(__name__)
 
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
-ONESIGNAL_API_URL = "https://api.onesignal.com/notifications"
 RESEND_API_URL = "https://api.resend.com/emails"
 EMAIL_CATEGORIES = {"announcement", "fee_reminder", "payment_confirmation", "result", "emergency", "urgent"}
 
@@ -398,10 +397,9 @@ async def _deliver_free_for_dev_channels(
     notifications_payload: list[dict[str, Any]],
     settings: Any,
 ) -> None:
-    """Deliver notifications via free-for-dev providers: OneSignal (unlimited push) and Resend (3k emails/mo)."""
-    use_onesignal = bool(settings.onesignal_app_id and settings.onesignal_rest_api_key)
+    """Deliver email notifications via Resend (3k emails/mo)."""
     use_resend = bool(settings.resend_api_key)
-    if not use_onesignal and not use_resend:
+    if not use_resend:
         return
 
     user_ids = list({item["user_id"] for item in notifications_payload})
@@ -414,50 +412,6 @@ async def _deliver_free_for_dev_channels(
         for item in notifications_payload:
             ser = item["serialized"]
             uid = item["user_id"]
-
-            if use_onesignal and item["push_allowed"]:
-                try:
-                    resp = await client.post(
-                        ONESIGNAL_API_URL,
-                        headers={
-                            "Authorization": f"Key {settings.onesignal_rest_api_key}",
-                            "Content-Type": "application/json",
-                        },
-                        json={
-                            "app_id": settings.onesignal_app_id,
-                            "include_aliases": {"external_id": [uid]},
-                            "target_channel": "push",
-                            "headings": {"en": ser["title"]},
-                            "contents": {"en": ser["body"]},
-                            "data": {
-                                "notification_id": item["id"],
-                                "category": ser["category"],
-                                "entity_type": ser["entity_type"],
-                                "entity_id": ser["entity_id"],
-                            },
-                        },
-                    )
-                    ok_status = "sent" if resp.status_code < 300 else "failed"
-                    db.add(
-                        NotificationDeliveryLog(
-                            notification_id=item["id"],
-                            user_id=uid,
-                            channel="onesignal",
-                            status=ok_status,
-                            provider_message_id=resp.json().get("id") if resp.status_code < 300 else None,
-                            error_message=None if ok_status == "sent" else f"HTTP {resp.status_code}",
-                        )
-                    )
-                except Exception as exc:
-                    db.add(
-                        NotificationDeliveryLog(
-                            notification_id=item["id"],
-                            user_id=uid,
-                            channel="onesignal",
-                            status="failed",
-                            error_message=str(exc),
-                        )
-                    )
 
             user_obj = users_by_id.get(uid)
             if (

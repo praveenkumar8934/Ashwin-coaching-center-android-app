@@ -41,8 +41,6 @@ class Settings(BaseSettings):
     r2_bucket_name: str = ""
     r2_public_url: str = ""
 
-    onesignal_app_id: str = ""
-    onesignal_rest_api_key: str = ""
     resend_api_key: str = ""
     resend_from_email: str = "Ashwin Coaching Center <onboarding@resend.dev>"
 

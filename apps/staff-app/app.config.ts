@@ -3,7 +3,6 @@ import path from "node:path";
 import type { ExpoConfig } from "expo/config";
 
 const hasGoogleServices = fs.existsSync(path.join(__dirname, "google-services.json"));
-const oneSignalAppId = process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID ?? "";
 
 const STAFF_EAS_PROJECT_ID =
   process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? "634bbeb0-94e1-402f-b8c5-4634e73596ca";
@@ -60,15 +59,11 @@ const config: ExpoConfig = {
         color: "#173B68",
       },
     ],
-    ...(oneSignalAppId
-      ? ([["onesignal-expo-plugin", { mode: "production" }]] as Array<[string, { mode: string }]>)
-      : []),
   ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "https://ashwin-coaching-api.vercel.app",
     appEnv: process.env.EXPO_PUBLIC_APP_ENV ?? "development",
     appVariant: "staff",
-    oneSignalAppId,
     eas: { projectId: STAFF_EAS_PROJECT_ID },
   },
 };
