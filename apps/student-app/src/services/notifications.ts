@@ -61,7 +61,8 @@ export function navigateFromNotification(
     category?: string | null;
     student_id?: string | null;
   },
-  roleCode?: string
+  roleCode?: string,
+  fromNotificationsScreen = false
 ): void {
   if (item.student_id) {
     useAuthStore.getState().setActiveChildId(item.student_id);
@@ -70,30 +71,32 @@ export function navigateFromNotification(
   const isParent = roleCode === "parent";
 
   if (type.includes("homework") || type.includes("assignment")) {
-    router.push((isParent ? "/(parent)/" : "/(student)/homework") as never);
+    router.push((isParent ? "/(parent)/" : "/student-tools/homework") as never);
     return;
   }
   if (type.includes("material")) {
-    router.push("/(student)/materials" as never);
+    router.push((isParent ? "/(parent)/" : "/student-tools/materials") as never);
     return;
   }
   if (type.includes("exam") || type.includes("result")) {
-    router.push((isParent ? "/(parent)/" : "/(student)/exams") as never);
+    router.push((isParent ? "/(parent)/" : "/(student)/academics") as never);
     return;
   }
   if (type.includes("fee") || type.includes("invoice") || type.includes("payment")) {
-    router.push((isParent ? "/(parent)/fees" : "/(student)/fees") as never);
+    router.push("/fees" as never);
     return;
   }
   if (type.includes("doubt")) {
-    router.push("/(student)/doubts" as never);
+    router.push((isParent ? "/(parent)/" : "/student-tools/doubts") as never);
     return;
   }
   if (type.includes("timetable") || type.includes("schedule") || type.includes("attendance")) {
-    router.push((isParent ? "/(parent)/" : "/(student)/timetable") as never);
+    router.push((isParent ? "/(parent)/" : "/(student)/attendance") as never);
     return;
   }
-  router.push("/notifications" as never);
+  if (!fromNotificationsScreen) {
+    router.push("/notifications" as never);
+  }
 }
 
 export function useRealtimeNotifications(queryClient: QueryClient): void {

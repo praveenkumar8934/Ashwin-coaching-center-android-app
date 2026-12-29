@@ -61,7 +61,8 @@ export function navigateFromNotification(
     category?: string | null;
     student_id?: string | null;
   },
-  roleCode?: string
+  roleCode?: string,
+  fromNotificationsScreen = false
 ): void {
   const type = (item.entity_type || item.category || "").toLowerCase();
   const isTeacher = roleCode === "teacher";
@@ -95,12 +96,14 @@ export function navigateFromNotification(
       router.push(`/fees/student/${item.student_id}` as never);
     } else if (!isTeacher) {
       router.push("/(admin)/fees" as never);
-    } else {
+    } else if (!fromNotificationsScreen) {
       router.push("/notifications" as never);
     }
     return;
   }
-  router.push("/notifications" as never);
+  if (!fromNotificationsScreen) {
+    router.push("/notifications" as never);
+  }
 }
 
 export function useRealtimeNotifications(queryClient: QueryClient): void {

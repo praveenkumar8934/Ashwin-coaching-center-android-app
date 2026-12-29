@@ -51,7 +51,7 @@ export default function StudentLeaveAndContactScreen() {
           </TouchableOpacity>
         </View>
 
-        <Card style={styles.supportCard}>
+        <Card style={{ ...styles.supportCard, backgroundColor: palette.primaryLight, borderColor: palette.border }}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.supTitle, { color: palette.textPrimary }]}>Ashwin Coaching Center Office</Text>
             <Text style={[styles.supPhone, { color: palette.textSecondary }]}>{formatPhoneDisplay(supportPhone)}</Text>

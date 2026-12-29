@@ -7,9 +7,11 @@ import { formatPhoneDisplay } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function ParentLeaveAndSupportScreen() {
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const activeChildId = useAuthStore((s) => s.activeChildId) ?? user?.linked_children?.[0]?.id;
@@ -38,36 +40,36 @@ export default function ParentLeaveAndSupportScreen() {
   const supportPhone = cfg?.support_phone ?? "+919820000000";
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
           <View>
-            <Text style={styles.title}>Leave & Contact</Text>
-            <Text style={styles.sub}>{activeChild ? `For ${activeChild.full_name}` : "Submit child leave & reach office"}</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>Leave & Contact</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>{activeChild ? `For ${activeChild.full_name}` : "Submit child leave & reach office"}</Text>
           </View>
           {activeChildId ? (
-            <TouchableOpacity style={styles.addBtn} onPress={() => setOpen(true)}>
+            <TouchableOpacity style={[styles.addBtn, { backgroundColor: palette.primary }]} onPress={() => setOpen(true)}>
               <Plus size={16} color={colors.white} />
               <Text style={styles.addText}>Request</Text>
             </TouchableOpacity>
           ) : null}
         </View>
 
-        <Card style={styles.supportCard}>
+        <Card style={{ ...styles.supportCard, backgroundColor: palette.primaryLight, borderColor: palette.border }}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.supTitle}>Contact Ashwin Coaching Center</Text>
-            <Text style={styles.supPhone}>{formatPhoneDisplay(supportPhone)}</Text>
+            <Text style={[styles.supTitle, { color: palette.textPrimary }]}>Contact Ashwin Coaching Center</Text>
+            <Text style={[styles.supPhone, { color: palette.textSecondary }]}>{formatPhoneDisplay(supportPhone)}</Text>
           </View>
-          <TouchableOpacity style={styles.callBtn} onPress={() => Linking.openURL(`tel:${supportPhone}`)}>
+          <TouchableOpacity style={[styles.callBtn, { backgroundColor: palette.success }]} onPress={() => Linking.openURL(`tel:${supportPhone}`)}>
             <Phone size={16} color={colors.white} />
             <Text style={styles.callText}>Call</Text>
           </TouchableOpacity>
         </Card>
 
-        <Text style={styles.secTitle}>Submitted Leave Requests</Text>
+        <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Submitted Leave Requests</Text>
         {isLoading ? (
           <SkeletonBox height={90} />
         ) : isError ? (
@@ -78,10 +80,10 @@ export default function ParentLeaveAndSupportScreen() {
           data.map((lr) => (
             <Card key={lr.id} style={{ gap: 6 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={styles.dates}>{lr.student_name ?? "Student"} · {lr.from_date} → {lr.to_date}</Text>
+                <Text style={[styles.dates, { color: palette.textPrimary }]}>{lr.student_name ?? "Student"} · {lr.from_date} → {lr.to_date}</Text>
                 <Badge label={lr.status} tone={lr.status === "approved" ? "green" : lr.status === "rejected" ? "red" : "amber"} />
               </View>
-              <Text style={styles.reason}>{lr.reason}</Text>
+              <Text style={[styles.reason, { color: palette.textSecondary }]}>{lr.reason}</Text>
             </Card>
           ))
         )}
@@ -91,10 +93,10 @@ export default function ParentLeaveAndSupportScreen() {
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 20 }} keyboardShouldPersistTaps="handled">
             <Card style={{ gap: 12 }}>
-              <Text style={styles.modalTitle}>Leave Request ({activeChild?.full_name})</Text>
-              <TextInput style={styles.input} value={fromDate} onChangeText={setFromDate} placeholder="From (YYYY-MM-DD)" placeholderTextColor={colors.textMuted} />
-              <TextInput style={styles.input} value={toDate} onChangeText={setToDate} placeholder="To (YYYY-MM-DD)" placeholderTextColor={colors.textMuted} />
-              <TextInput style={[styles.input, { height: 84, textAlignVertical: "top", paddingTop: 10 }]} value={reason} onChangeText={setReason} multiline placeholder="Reason…" placeholderTextColor={colors.textMuted} />
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>Leave Request ({activeChild?.full_name})</Text>
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={fromDate} onChangeText={setFromDate} placeholder="From (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} />
+              <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={toDate} onChangeText={setToDate} placeholder="To (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} />
+              <TextInput style={[styles.input, { height: 84, textAlignVertical: "top", paddingTop: 10, borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} value={reason} onChangeText={setReason} multiline placeholder="Reason…" placeholderTextColor={palette.textMuted} />
               <View style={{ flexDirection: "row", gap: 10 }}>
                 <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
                 <PrimaryButton

@@ -33,6 +33,7 @@ import { api } from "@/services/api";
 import { navigateFromNotification } from "@/services/notifications";
 import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
 import { useIsStudentExploreMode } from "@/components/ExploreBatchModal";
 import { HoldToConfirmButton } from "@/components/ui/Motion";
@@ -63,6 +64,7 @@ function getCategoryStyle(category: string) {
 
 export default function NotificationsScreen() {
   const t = useT();
+  const palette = useThemeColors();
   const qc = useQueryClient();
   const roleCode = useAuthStore((s) => s.user?.role_code);
   const admissionStatus = useAuthStore((s) => s.user?.admission_status);
@@ -112,7 +114,7 @@ export default function NotificationsScreen() {
     if (!item.read_at) {
       markReadMut.mutate(item.id);
     }
-    navigateFromNotification(item, roleCode);
+    navigateFromNotification(item, roleCode, true);
   };
 
   const confirmClearAll = () => {
@@ -123,21 +125,21 @@ export default function NotificationsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
-            <ArrowLeft size={18} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <ArrowLeft size={18} color={palette.secondary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>{t("notifications")}</Text>
-            <Text style={styles.sub}>{data ? `${data.unread_count} unread` : "Real-time updates"}</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>{t("notifications")}</Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>{data ? `${data.unread_count} unread` : "Real-time updates"}</Text>
           </View>
-          <TouchableOpacity onPress={() => router.push("/notifications/preferences" as never)} style={styles.iconBtn}>
-            <Settings size={18} color={colors.primary} />
+          <TouchableOpacity onPress={() => router.push("/notifications/preferences" as never)} style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Settings size={18} color={palette.secondary} />
           </TouchableOpacity>
         </View>
 
@@ -145,9 +147,9 @@ export default function NotificationsScreen() {
           {isExploreMode ? null : (
             <>
               {data && data.unread_count > 0 ? (
-                <TouchableOpacity style={styles.actionPill} onPress={() => markAllMut.mutate()}>
-                  <CheckCheck size={14} color={colors.secondary} />
-                  <Text style={styles.actionText}>Mark all read</Text>
+                <TouchableOpacity style={[styles.actionPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => markAllMut.mutate()}>
+                  <CheckCheck size={14} color={palette.secondary} />
+                  <Text style={[styles.actionText, { color: palette.secondary }]}>Mark all read</Text>
                 </TouchableOpacity>
               ) : null}
               {data && data.items.length > 0 ? (
@@ -184,10 +186,14 @@ export default function NotificationsScreen() {
           {FILTERS.map((f) => (
             <TouchableOpacity
               key={f.key}
-              style={[styles.filterChip, filter === f.key && styles.filterChipActive]}
+              style={[
+                styles.filterChip,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+                filter === f.key && { backgroundColor: palette.primary, borderColor: palette.primary },
+              ]}
               onPress={() => setFilter(f.key)}
             >
-              <Text style={[styles.filterText, filter === f.key && styles.filterTextActive]}>{f.label}</Text>
+              <Text style={[styles.filterText, { color: palette.textSecondary }, filter === f.key && styles.filterTextActive]}>{f.label}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -207,28 +213,28 @@ export default function NotificationsScreen() {
             const { Icon, bg, fg } = getCategoryStyle(item.category);
             return (
               <TouchableOpacity key={item.id} activeOpacity={0.82} onPress={() => handleOpen(item)}>
-                <Card style={unread ? styles.unreadCard : undefined}>
+                <Card style={unread ? { ...styles.unreadCard, borderColor: palette.secondary } : undefined}>
                   <View style={styles.cardRow}>
                     <View style={[styles.catIcon, { backgroundColor: bg }]}>
                       <Icon size={18} color={fg} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <View style={styles.rowTop}>
-                        <Text style={styles.rowTitle} numberOfLines={2}>{item.title}</Text>
-                        {unread ? <View style={styles.unreadDot} /> : null}
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]} numberOfLines={2}>{item.title}</Text>
+                        {unread ? <View style={[styles.unreadDot, { backgroundColor: palette.secondary }]} /> : null}
                       </View>
-                      <Text style={styles.rowBody}>{item.body}</Text>
+                      <Text style={[styles.rowBody, { color: palette.textSecondary }]}>{item.body}</Text>
                       {item.attachment_url ? (
                         <TouchableOpacity
-                          style={styles.attachChip}
+                          style={[styles.attachChip, { backgroundColor: palette.secondaryLight }]}
                           onPress={() => { void Linking.openURL(item.attachment_url!); }}
                         >
-                          <Paperclip size={12} color={colors.secondary} />
-                          <Text style={styles.attachText} numberOfLines={1}>Open Attachment</Text>
+                          <Paperclip size={12} color={palette.secondary} />
+                          <Text style={[styles.attachText, { color: palette.secondary }]} numberOfLines={1}>Open Attachment</Text>
                         </TouchableOpacity>
                       ) : null}
                       <View style={styles.footerRow}>
-                        <Text style={styles.rowMeta}>
+                        <Text style={[styles.rowMeta, { color: palette.textMuted }]}>
                           {formatDateIST(item.created_at)}
                           {item.sender_name ? ` · ${item.sender_name}` : ""}
                         </Text>
