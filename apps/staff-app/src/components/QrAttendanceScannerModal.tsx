@@ -24,9 +24,9 @@ export function QrAttendanceScannerModal({ visible, onClose, onScanned, isSubmit
   }, [visible, permission, requestPermission]);
 
   const handleBarcodeScanned = ({ data }: { data: string }) => {
-    if (isSubmitting) return;
-    const cleaned = (data ?? "").trim();
-    if (!cleaned) return;
+    if (isSubmitting || typeof data !== "string") return;
+    const cleaned = data.trim();
+    if (cleaned.length < 1) return;
     const now = Date.now();
     if (lastScanRef.current.value === cleaned && now - lastScanRef.current.time < 2500) {
       return;

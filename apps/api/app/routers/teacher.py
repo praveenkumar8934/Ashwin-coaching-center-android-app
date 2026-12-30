@@ -436,8 +436,8 @@ def create_leave_request(
 
 
 class QrCheckinPayload(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    qr_payload: str = Field(min_length=2, max_length=200)
+    model_config = ConfigDict(extra="ignore")
+    qr_payload: str = Field(min_length=1, max_length=500)
 
 
 @router.post("/attendance/qr-checkin")
