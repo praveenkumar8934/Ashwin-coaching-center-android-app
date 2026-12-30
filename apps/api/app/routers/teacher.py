@@ -450,18 +450,24 @@ def qr_attendance_checkin(
 ):
     raw = payload.qr_payload.strip()
     student = None
-    # Supports "ACC-STU:{student_id}:{admission_number}", "ashwin-student:{student_id}:{adm}", "ACC:{adm}:{student_id}", or plain admission_number
-    parts = raw.split(":")
-    if len(parts) >= 2 and parts[0] in ("ACC-STU", "ashwin-student"):
-        student = db.get(Student, parts[1].strip())
-    elif len(parts) >= 3 and parts[0] == "ACC":
-        student = db.get(Student, parts[2].strip())
-        if not student:
-            student = db.scalar(select(Student).where(func.upper(Student.admission_number) == parts[1].strip().upper()))
+    # Supports "ACC-STU:{student_id}:{admission_number}", "ashwin-student:{student_id}:{adm}", "ACC:{adm}:{student_id}", student_id, or plain admission_number
+    parts = [p.strip() for p in raw.split(":")]
+    if len(parts) >= 2 and parts[0].upper() in ("ACC-STU", "ASHWIN-STUDENT"):
+        student = db.get(Student, parts[1])
+        if not student and len(parts) >= 3 and parts[2]:
+            student = db.scalar(select(Student).where(func.upper(Student.admission_number) == parts[2].upper()))
+    elif len(parts) >= 3 and parts[0].upper() == "ACC":
+        student = db.get(Student, parts[2])
+        if not student and parts[1]:
+            student = db.scalar(select(Student).where(func.upper(Student.admission_number) == parts[1].upper()))
+    if not student:
+        student = db.get(Student, raw)
     if not student:
         student = db.scalar(select(Student).where(func.upper(Student.admission_number) == raw.upper()))
-    if not student or student.status != "active":
-        raise AppError(404, "STUDENT_NOT_FOUND", "No active student matched this QR code or Admission ID.")
+    if not student:
+        raise AppError(404, "STUDENT_NOT_FOUND", f"No student matched QR/ID: {raw[:60]}")
+    if student.status != "active":
+        raise AppError(400, "STUDENT_INACTIVE", f"{student.full_name} ({student.admission_number}) is {student.status}, not active.")
     if not student.batch_id:
         raise AppError(400, "NO_BATCH", f"{student.full_name} is not assigned to a batch yet.")
 

@@ -204,6 +204,7 @@ export default function AdminDashboardScreen() {
       Alert.alert("Marked Present!", `${res.student_name} (${res.admission_number}) checked in for ${res.attendance_date}.`);
     },
     onError: (e: unknown) => {
+      setScannerOpen(false);
       const errObj = e as { message?: string; details?: Array<{ field?: string; message?: string }> };
       const detailMsg = errObj?.details?.map((d) => `${d.field ?? "field"}: ${d.message ?? "invalid"}`).join("\n");
       Alert.alert("Check-in Failed", detailMsg ? `${errObj.message}\n${detailMsg}` : (errObj?.message ?? "Could not mark attendance."));
@@ -456,7 +457,10 @@ export default function AdminDashboardScreen() {
               visible={scannerOpen}
               onClose={() => setScannerOpen(false)}
               isSubmitting={qrMut.isPending}
-              onScanned={(payload) => qrMut.mutate(payload)}
+              onScanned={(payload) => {
+                setQrInput(payload);
+                qrMut.mutate(payload);
+              }}
             />
 
             {/* Real-time Student Requests */}

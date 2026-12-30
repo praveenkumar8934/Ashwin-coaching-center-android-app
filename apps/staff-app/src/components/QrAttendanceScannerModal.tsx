@@ -15,6 +15,7 @@ type Props = {
 export function QrAttendanceScannerModal({ visible, onClose, onScanned, isSubmitting }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
+  const [lastScanned, setLastScanned] = useState<string>("");
   const lastScanRef = useRef<{ value: string; time: number }>({ value: "", time: 0 });
 
   useEffect(() => {
@@ -32,6 +33,7 @@ export function QrAttendanceScannerModal({ visible, onClose, onScanned, isSubmit
       return;
     }
     lastScanRef.current = { value: cleaned, time: now };
+    setLastScanned(cleaned);
     onScanned(cleaned);
   };
 
@@ -78,7 +80,7 @@ export function QrAttendanceScannerModal({ visible, onClose, onScanned, isSubmit
             <View style={styles.overlay}>
               <View style={styles.scanFrame} />
               <Text style={styles.scanHint}>
-                {isSubmitting ? "Marking attendance…" : "Align student QR code inside the frame"}
+                {isSubmitting ? `Marking: ${lastScanned.slice(0, 32)}…` : "Align student QR code inside the frame"}
               </Text>
             </View>
           </View>
