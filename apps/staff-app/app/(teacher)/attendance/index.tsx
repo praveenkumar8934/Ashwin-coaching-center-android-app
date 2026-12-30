@@ -144,7 +144,7 @@ export default function TeacherAttendanceHubScreen() {
         />
 
         {drafts && drafts.length > 0 ? (
-          <Card style={styles.offlineCard}>
+          <Card style={{ ...styles.offlineCard, backgroundColor: palette.accentLight }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <CloudOff size={18} color="#92400E" />
               <Text style={styles.offlineTitle}>{drafts.length} Offline Draft(s) Queued</Text>
@@ -152,7 +152,7 @@ export default function TeacherAttendanceHubScreen() {
             {drafts.map((d) => (
               <View key={d.id} style={styles.draftRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.draftName}>{d.batch_name || d.batch_id}</Text>
+                  <Text style={[styles.draftName, { color: palette.textPrimary }]}>{d.batch_name || d.batch_id}</Text>
                   <Text style={styles.draftSub}>
                     {d.attendance_date} · {d.status.toUpperCase()}
                     {d.last_error ? ` — ${d.last_error}` : ""}
@@ -173,9 +173,9 @@ export default function TeacherAttendanceHubScreen() {
             <PrimaryButton title={syncing ? "Syncing…" : "Sync Pending Attendance"} loading={syncing} onPress={handleSync} />
           </Card>
         ) : (
-          <View style={styles.syncedBanner}>
-            <CloudUpload size={16} color={colors.success} />
-            <Text style={styles.syncedText}>All attendance records synced with Neon</Text>
+          <View style={[styles.syncedBanner, { backgroundColor: palette.successLight }]}>
+            <CloudUpload size={16} color={palette.success} />
+            <Text style={[styles.syncedText, { color: palette.success }]}>All attendance records synced with Neon</Text>
           </View>
         )}
 
@@ -189,13 +189,13 @@ export default function TeacherAttendanceHubScreen() {
           uniqueBatches.map((b) => (
             <TouchableOpacity key={b.id} activeOpacity={0.82} onPress={() => router.push(`/(teacher)/attendance/${b.id}`)}>
               <Card style={styles.batchCard}>
-                <View style={styles.iconBox}><Layers size={20} color={colors.primary} /></View>
+                <View style={[styles.iconBox, { backgroundColor: palette.primaryLight }]}><Layers size={20} color={palette.primary} /></View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.batchName}>{b.name}</Text>
-                  <Text style={styles.batchSub}>{b.grade_name} · {b.student_count} active students</Text>
+                  <Text style={[styles.batchName, { color: palette.textPrimary }]}>{b.name}</Text>
+                  <Text style={[styles.batchSub, { color: palette.textSecondary }]}>{b.grade_name} · {b.student_count} active students</Text>
                 </View>
                 <Badge label="Mark" tone="blue" />
-                <ChevronRight size={18} color={colors.textMuted} style={{ marginLeft: 6 }} />
+                <ChevronRight size={18} color={palette.textMuted} style={{ marginLeft: 6 }} />
               </Card>
             </TouchableOpacity>
           ))

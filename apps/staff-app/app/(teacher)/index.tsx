@@ -226,8 +226,8 @@ export default function TeacherDashboardScreen() {
             <FloatingCubeDock items={teacherCubes} palette={palette} />
 
             <View style={styles.sectionRow}>
-              <Text style={styles.sectionTitle}>{t("todaySchedule")}</Text>
-              <Text style={styles.hintText}>Tap class to mark attendance</Text>
+              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t("todaySchedule")}</Text>
+              <Text style={[styles.hintText, { color: palette.secondary }]}>Tap class to mark attendance</Text>
             </View>
             <Card>
               {data.today_schedule.length === 0 ? (
@@ -236,16 +236,16 @@ export default function TeacherDashboardScreen() {
                 data.today_schedule.map((slot, idx) => (
                   <TouchableOpacity
                     key={slot.id}
-                    style={[styles.row, idx > 0 && styles.rowBorder]}
+                    style={[styles.row, idx > 0 && [styles.rowBorder, { borderTopColor: palette.border }]]}
                     onPress={() => router.push(`/(teacher)/attendance/${slot.batch_id}`)}
                   >
                     <View style={styles.timeCol}>
-                      <Clock size={14} color={colors.secondary} />
-                      <Text style={styles.timeText}>{formatTimeShort(slot.start_time)}</Text>
+                      <Clock size={14} color={palette.secondary} />
+                      <Text style={[styles.timeText, { color: palette.secondary }]}>{formatTimeShort(slot.start_time)}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{slot.subject_name}</Text>
-                      <Text style={styles.rowSub}>{slot.batch_name} · {slot.room_name}</Text>
+                      <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{slot.subject_name}</Text>
+                      <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{slot.batch_name} · {slot.room_name}</Text>
                     </View>
                     <Badge label={slot.attendance_marked ? "Marked" : "Mark"} tone={slot.attendance_marked ? "green" : "amber"} />
                   </TouchableOpacity>
@@ -254,11 +254,11 @@ export default function TeacherDashboardScreen() {
             </Card>
 
             {nextEvent ? (
-              <Card style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.primaryLight }}>
+              <Card style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: palette.primaryLight, borderColor: palette.border }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 12, fontWeight: "800", color: colors.primary }}>UPCOMING EVENT</Text>
-                  <Text style={styles.rowTitle}>{nextEvent.title}</Text>
-                  <Text style={styles.rowSub}>{nextEvent.event_date}</Text>
+                  <Text style={{ fontSize: 12, fontWeight: "800", color: palette.primary }}>UPCOMING EVENT</Text>
+                  <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{nextEvent.title}</Text>
+                  <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{nextEvent.event_date}</Text>
                 </View>
                 <Badge label={nextEvent.event_type.toUpperCase()} tone="blue" />
               </Card>
@@ -266,13 +266,13 @@ export default function TeacherDashboardScreen() {
 
             {atRisk && atRisk.length > 0 ? (
               <>
-                <Text style={styles.sectionTitle}>Attention Needed ({atRisk.length})</Text>
+                <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Attention Needed ({atRisk.length})</Text>
                 <Card>
                   {atRisk.slice(0, 4).map((st, idx) => (
-                    <View key={st.student_id} style={[styles.row, idx > 0 && styles.rowBorder]}>
+                    <View key={st.student_id} style={[styles.row, idx > 0 && [styles.rowBorder, { borderTopColor: palette.border }]]}>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>{st.full_name}</Text>
-                        <Text style={styles.rowSub}>{st.batch_name} · {st.reasons.join(" · ")}</Text>
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{st.full_name}</Text>
+                        <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{st.batch_name} · {st.reasons.join(" · ")}</Text>
                       </View>
                       <Badge label="At Risk" tone="red" />
                     </View>
@@ -281,21 +281,21 @@ export default function TeacherDashboardScreen() {
               </>
             ) : null}
 
-            <Text style={styles.sectionTitle}>{t("assignedBatches")}</Text>
+            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t("assignedBatches")}</Text>
             <Card>
               {data.assigned_batches.map((b, idx) => (
                 <TouchableOpacity
                   key={`${b.id}-${b.subject_name}`}
-                  style={[styles.row, idx > 0 && styles.rowBorder]}
+                  style={[styles.row, idx > 0 && [styles.rowBorder, { borderTopColor: palette.border }]]}
                   onPress={() => router.push(`/(teacher)/attendance/${b.id}`)}
                 >
-                  <BookOpen size={18} color={colors.primary} style={{ marginRight: 10 }} />
+                  <BookOpen size={18} color={palette.primary} style={{ marginRight: 10 }} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>{b.name}</Text>
-                    <Text style={styles.rowSub}>{b.grade_name} · {b.subject_name}</Text>
+                    <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{b.name}</Text>
+                    <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{b.grade_name} · {b.subject_name}</Text>
                   </View>
                   <Badge label={`${b.student_count} students`} tone="blue" />
-                  <ChevronRight size={16} color={colors.textMuted} style={{ marginLeft: 6 }} />
+                  <ChevronRight size={16} color={palette.textMuted} style={{ marginLeft: 6 }} />
                 </TouchableOpacity>
               ))}
             </Card>
