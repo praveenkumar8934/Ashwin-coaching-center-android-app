@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session
 
+from app.core.cache import rate_limit
 from app.core.database import get_db
 from app.core.deps import AuthContext, require_roles, write_audit
 from app.core.exceptions import AppError
@@ -1277,6 +1278,7 @@ class AdminAiChatPayload(BaseModel):
 def admin_ai_assistant_chat(
     payload: AdminAiChatPayload,
     request: Request,
+    _: None = Depends(rate_limit("ai_admin", 30, 300)),
     ctx: AuthContext = Depends(require_roles("owner", "admin")),
     db: Session = Depends(get_db),
 ):

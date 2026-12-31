@@ -1,7 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
-  Image,
   Linking,
   Modal,
   ScrollView,
@@ -12,15 +11,18 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import * as LocalAuthentication from "expo-local-authentication";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
   Camera,
   ChevronRight,
   Edit3,
+  Fingerprint,
   Globe,
   KeyRound,
   Megaphone,
@@ -40,10 +42,12 @@ import { checkForManualUpdate } from "@/services/updates";
 import {
   clearPushToken,
   clearRefreshToken,
+  getBiometricLockEnabled,
   getRefreshToken,
   getSavedPushToken,
   saveLocale,
   saveThemeMode,
+  setBiometricLockEnabled,
 } from "@/services/storage/secure-store";
 import { clearOfflineCache } from "@/services/storage/sqlite";
 import { useAuthStore } from "@/store/authStore";
@@ -78,6 +82,32 @@ export default function StaffProfileScreen() {
   const [newPw, setNewPw] = useState("");
   const [confirmPw, setConfirmPw] = useState("");
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+
+  useEffect(() => {
+    void getBiometricLockEnabled().then(setBiometricEnabled);
+  }, []);
+
+  const toggleBiometric = async (next: boolean) => {
+    try {
+      if (next) {
+        const hasHw = await LocalAuthentication.hasHardwareAsync();
+        const enrolled = await LocalAuthentication.isEnrolledAsync();
+        if (!hasHw || !enrolled) {
+          Alert.alert("Biometrics Unavailable", "Enable Fingerprint or Face Unlock in your phone settings first.");
+          return;
+        }
+        const auth = await LocalAuthentication.authenticateAsync({
+          promptMessage: "Verify biometrics to enable App Lock",
+        });
+        if (!auth.success) return;
+      }
+      await setBiometricLockEnabled(next);
+      setBiometricEnabled(next);
+    } catch {
+      Alert.alert("Unavailable", "Biometric lock requires the latest Staff App APK build.");
+    }
+  };
   const [savingAvatar, setSavingAvatar] = useState(false);
 
   const { data: sessions } = useQuery({
@@ -214,6 +244,34 @@ export default function StaffProfileScreen() {
     ]);
   };
 
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      "Delete Account Permanently?",
+      "Your profile, login credentials, and active sessions will be permanently deleted. This action cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete My Account",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await api.deleteMyAccount();
+              await clearRefreshToken();
+              await clearPushToken();
+              await clearOfflineCache();
+              qc.clear();
+              clearSession(false);
+              Alert.alert("Account Deleted", "Your account has been permanently deleted.");
+              router.replace("/(auth)/login");
+            } catch (e) {
+              Alert.alert("Could Not Delete", (e as Error).message);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   if (!user) return null;
 
   const hasRealPhone = user.phone && !user.phone.startsWith("pending-");
@@ -233,7 +291,7 @@ export default function StaffProfileScreen() {
           <TouchableOpacity onPress={openAvatarMenu} disabled={savingAvatar} activeOpacity={0.85}>
             <View style={[styles.avatar, { backgroundColor: palette.primary }]}>
               {user.avatar_url ? (
-                <Image source={{ uri: user.avatar_url }} style={styles.avatarImg} />
+                <Image source={{ uri: user.avatar_url }} style={styles.avatarImg} cachePolicy="memory-disk" transition={200} />
               ) : (
                 <Text style={styles.avatarText}>{getInitials(user.full_name)}</Text>
               )}
@@ -321,6 +379,14 @@ export default function StaffProfileScreen() {
             <Text style={[styles.rowLabel, { color: palette.textPrimary, flex: 1 }]}>Change Password</Text>
             <ChevronRight size={18} color={palette.textMuted} />
           </TouchableOpacity>
+          <View style={[styles.row, styles.rowBorder, { borderTopColor: palette.border }]}>
+            <Fingerprint size={18} color={palette.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowLabel, { color: palette.textPrimary }]}>Fingerprint / App Lock</Text>
+              <Text style={[styles.rowSub, { color: palette.textMuted }]}>Require biometrics when opening app</Text>
+            </View>
+            <SquashToggle value={biometricEnabled} onValueChange={(v) => { void toggleBiometric(v); }} />
+          </View>
           <TouchableOpacity
             style={[styles.row, styles.rowBorder, { borderTopColor: palette.border }]}
             onPress={() => { void Linking.openURL("tel:+919820000000"); }}
@@ -375,6 +441,7 @@ export default function StaffProfileScreen() {
         </View>
 
         <PrimaryButton title={t("signOut")} variant="danger" onPress={handleLogout} style={{ marginTop: 4 }} />
+        <PrimaryButton title="Delete My Account" variant="outline" onPress={handleDeleteAccount} style={{ marginTop: 8, borderColor: palette.error }} />
         <View style={styles.footerRow}>
           <ShieldCheck size={13} color={palette.textMuted} />
           <Text style={[styles.footer, { color: palette.textMuted }]}>Ashwin Coaching Center · Staff App v1.0.0</Text>

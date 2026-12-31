@@ -65,6 +65,13 @@ const config: ExpoConfig = {
         cameraPermission: "Allow Ashwin Coaching to scan student QR codes for attendance.",
       },
     ],
+    "expo-image",
+    [
+      "expo-local-authentication",
+      {
+        faceIDPermission: "Allow Ashwin Coaching Staff to unlock the app with biometrics.",
+      },
+    ],
   ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "https://ashwin-coaching-api.vercel.app",

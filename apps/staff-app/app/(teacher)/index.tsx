@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { AppState, Linking, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +16,7 @@ import {
   FileText,
   HelpCircle,
   Layers,
+  MessageCircle,
   User,
 } from "lucide-react-native";
 import { formatTimeShort } from "@coachingos/shared-utils";
@@ -70,14 +71,14 @@ function FloatingCubeDock({ items, palette }: { items: QuickCubeItem[]; palette:
     }, 80);
 
     const interval = setInterval(() => {
-      if (pausedRef.current) return;
-      let next = scrollXRef.current - 1.1;
+      if (pausedRef.current || AppState.currentState !== "active") return;
+      let next = scrollXRef.current - 1.4;
       if (next <= 0) {
         next = totalWidth;
       }
       scrollXRef.current = next;
       scrollRef.current?.scrollTo({ x: next, animated: false });
-    }, 24);
+    }, 32);
 
     return () => {
       clearTimeout(initTimer);
@@ -268,13 +269,26 @@ export default function TeacherDashboardScreen() {
               <>
                 <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Attention Needed ({atRisk.length})</Text>
                 <Card>
-                  {atRisk.slice(0, 4).map((st, idx) => (
+                  {atRisk.slice(0, 6).map((st, idx) => (
                     <View key={st.student_id} style={[styles.row, idx > 0 && [styles.rowBorder, { borderTopColor: palette.border }]]}>
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{st.full_name}</Text>
                         <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{st.batch_name} · {st.reasons.join(" · ")}</Text>
                       </View>
                       <Badge label="At Risk" tone="red" />
+                      {st.parent_phone ? (
+                        <TouchableOpacity
+                          style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: palette.successLight, alignItems: "center", justifyContent: "center", marginLeft: 8 }}
+                          onPress={() => {
+                            const digits = st.parent_phone!.replace(/\D/g, "");
+                            const waNum = digits.length === 10 ? `91${digits}` : digits;
+                            const msg = `Dear Parent, this is an attendance & academic alert from Ashwin Coaching Center for ${st.full_name} (${st.batch_name}): ${st.reasons.join(", ")}. Please ensure regular attendance.`;
+                            void Linking.openURL(`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`);
+                          }}
+                        >
+                          <MessageCircle size={15} color={colors.success} />
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                   ))}
                 </Card>

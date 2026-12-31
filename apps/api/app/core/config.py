@@ -44,12 +44,24 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     resend_from_email: str = "Ashwin Coaching Center <onboarding@resend.dev>"
 
+    upstash_redis_rest_url: str = ""
+    upstash_redis_rest_token: str = ""
+    upstash_qstash_token: str = ""
+
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:8081"
     seed_dev_data: bool = True
 
     @property
     def r2_enabled(self) -> bool:
         return bool(self.r2_endpoint and self.r2_access_key_id and self.r2_secret_access_key and self.r2_bucket_name)
+
+    @property
+    def redis_enabled(self) -> bool:
+        return bool(self.upstash_redis_rest_url and self.upstash_redis_rest_token)
+
+    @property
+    def qstash_enabled(self) -> bool:
+        return bool(self.upstash_qstash_token)
 
     @property
     def cors_origins(self) -> list[str]:

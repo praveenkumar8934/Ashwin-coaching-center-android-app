@@ -7,11 +7,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import AuthContext, get_auth_context, serialize_user
+from app.core.deps import AuthContext, get_auth_context, serialize_user, write_audit
 from app.core.exceptions import AppError
 from app.core.responses import ok
 from app.core.security import hash_password, normalize_indian_phone, verify_password
-from app.models import DevicePushToken, Enquiry, StaffProfile, Student, User
+from app.models import AuthSession, DevicePushToken, Enquiry, Role, StaffProfile, Student, User, UserRole
 from app.schemas import ChangePasswordPayload, ProfileUpdatePayload, PushTokenDeletePayload, PushTokenPayload
 
 router = APIRouter(prefix="/api/v1", tags=["Profile & Push Tokens"])
@@ -186,3 +186,56 @@ def unregister_push_token(
         existing.is_active = False
         db.commit()
     return ok({"removed": True}, request)
+
+
+@router.delete("/profile/me")
+def delete_my_account(
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    if ctx.role_code == "owner":
+        other_owner = db.scalar(
+            select(User.id)
+            .join(UserRole, UserRole.user_id == User.id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(Role.code == "owner", User.is_active.is_(True), User.id != ctx.user.id)
+        )
+        if not other_owner:
+            raise AppError(
+                400,
+                "OWNER_DELETE_BLOCKED",
+                "Please assign another Owner before deleting the primary institute Owner account.",
+            )
+
+    now = datetime.now(UTC)
+    for sess in db.scalars(select(AuthSession).where(AuthSession.user_id == ctx.user.id, AuthSession.revoked_at.is_(None))).all():
+        sess.revoked_at = now
+    for tok in db.scalars(select(DevicePushToken).where(DevicePushToken.user_id == ctx.user.id, DevicePushToken.is_active.is_(True))).all():
+        tok.is_active = False
+
+    student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+    if student:
+        student.status = "inactive"
+    staff = db.scalar(select(StaffProfile).where(StaffProfile.user_id == ctx.user.id))
+    if staff:
+        staff.is_active = False
+
+    write_audit(
+        db,
+        action="profile.delete_account",
+        entity_type="user",
+        entity_id=ctx.user.id,
+        actor=ctx.user,
+        actor_role=ctx.role_code,
+        request=request,
+    )
+
+    ctx.user.is_active = False
+    ctx.user.full_name = "Deleted User"
+    ctx.user.email = f"deleted-{ctx.user.id}@deleted.local"
+    ctx.user.phone = f"del-{ctx.user.id[:16]}"
+    ctx.user.avatar_url = None
+    ctx.user.password_hash = None
+    db.commit()
+    return ok({"deleted": True}, request)

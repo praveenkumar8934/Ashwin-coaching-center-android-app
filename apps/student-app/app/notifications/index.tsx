@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
+  FlatList,
   Linking,
   RefreshControl,
   ScrollView,
@@ -11,7 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Award,
@@ -72,11 +74,34 @@ export default function NotificationsScreen() {
   const isExploreMode = useIsStudentExploreMode();
   const [filter, setFilter] = useState<string>("all");
 
-  const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
+  const {
+    data: pagesData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isRefetching,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
     queryKey: ["notifications"],
-    queryFn: () => api.listNotifications({ limit: 80 }),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api.listNotifications({ limit: 30, offset: pageParam }),
+    getNextPageParam: (lastPage, allPages) => {
+      if (lastPage.items.length < 30) return undefined;
+      return allPages.reduce((sum, p) => sum + p.items.length, 0);
+    },
     enabled: !isExploreMode,
   });
+  const data = useMemo(() => {
+    const first = pagesData?.pages[0];
+    if (!first) return undefined;
+    return {
+      unread_count: first.unread_count,
+      items: pagesData.pages.flatMap((p) => p.items),
+    };
+  }, [pagesData]);
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["notifications"] });
@@ -85,17 +110,75 @@ export default function NotificationsScreen() {
 
   const markReadMut = useMutation({
     mutationFn: api.markNotificationRead,
-    onSuccess: invalidate,
+    onMutate: async (id: string) => {
+      await qc.cancelQueries({ queryKey: ["notifications"] });
+      const prev = qc.getQueryData(["notifications"]);
+      qc.setQueryData(["notifications"], (old: { pages: Array<{ unread_count: number; items: NotificationItem[] }>; pageParams: unknown[] } | undefined) => {
+        if (!old) return old;
+        const nowIso = new Date().toISOString();
+        return {
+          ...old,
+          pages: old.pages.map((p, idx) => ({
+            ...p,
+            unread_count: idx === 0 ? Math.max(0, p.unread_count - 1) : p.unread_count,
+            items: p.items.map((n) => (n.id === id && !n.read_at ? { ...n, read_at: nowIso } : n)),
+          })),
+        };
+      });
+      return { prev };
+    },
+    onError: (_e, _id, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["notifications"], ctx.prev);
+    },
+    onSettled: invalidate,
   });
 
   const markAllMut = useMutation({
     mutationFn: api.markAllNotificationsRead,
-    onSuccess: invalidate,
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: ["notifications"] });
+      const prev = qc.getQueryData(["notifications"]);
+      const nowIso = new Date().toISOString();
+      qc.setQueryData(["notifications"], (old: { pages: Array<{ unread_count: number; items: NotificationItem[] }>; pageParams: unknown[] } | undefined) => {
+        if (!old) return old;
+        return {
+          ...old,
+          pages: old.pages.map((p) => ({
+            ...p,
+            unread_count: 0,
+            items: p.items.map((n) => (n.read_at ? n : { ...n, read_at: nowIso })),
+          })),
+        };
+      });
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["notifications"], ctx.prev);
+    },
+    onSettled: invalidate,
   });
 
   const deleteMut = useMutation({
     mutationFn: api.deleteNotification,
-    onSuccess: invalidate,
+    onMutate: async (id: string) => {
+      await qc.cancelQueries({ queryKey: ["notifications"] });
+      const prev = qc.getQueryData(["notifications"]);
+      qc.setQueryData(["notifications"], (old: { pages: Array<{ unread_count: number; items: NotificationItem[] }>; pageParams: unknown[] } | undefined) => {
+        if (!old) return old;
+        return {
+          ...old,
+          pages: old.pages.map((p) => ({
+            ...p,
+            items: p.items.filter((n) => n.id !== id),
+          })),
+        };
+      });
+      return { prev };
+    },
+    onError: (_e, _id, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["notifications"], ctx.prev);
+    },
+    onSettled: invalidate,
   });
 
   const clearAllMut = useMutation({
@@ -124,64 +207,44 @@ export default function NotificationsScreen() {
     ]);
   };
 
-  return (
-    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
-      >
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <ArrowLeft size={18} color={palette.secondary} />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.title, { color: palette.textPrimary }]}>{t("notifications")}</Text>
-            <Text style={[styles.sub, { color: palette.textSecondary }]}>{data ? `${data.unread_count} unread` : "Real-time updates"}</Text>
-          </View>
-          <TouchableOpacity onPress={() => router.push("/notifications/preferences" as never)} style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <Settings size={18} color={palette.secondary} />
-          </TouchableOpacity>
+  const listHeader = (
+    <View style={{ gap: spacing.md }}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <ArrowLeft size={18} color={palette.secondary} />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>{t("notifications")}</Text>
+          <Text style={[styles.sub, { color: palette.textSecondary }]}>{data ? `${data.unread_count} unread` : "Real-time updates"}</Text>
         </View>
+        <TouchableOpacity onPress={() => router.push("/notifications/preferences" as never)} style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Settings size={18} color={palette.secondary} />
+        </TouchableOpacity>
+      </View>
 
-        <View style={styles.actionsRow}>
-          {isExploreMode ? null : (
-            <>
-              {data && data.unread_count > 0 ? (
-                <TouchableOpacity style={[styles.actionPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => markAllMut.mutate()}>
-                  <CheckCheck size={14} color={palette.secondary} />
-                  <Text style={[styles.actionText, { color: palette.secondary }]}>Mark all read</Text>
-                </TouchableOpacity>
-              ) : null}
-              {data && data.items.length > 0 ? (
-                <HoldToConfirmButton
-                  compact
-                  label="Hold to Clear All"
-                  holdingLabel="Clearing..."
-                  onConfirm={() => clearAllMut.mutate()}
-                  icon={<Trash2 size={13} color={colors.error} />}
-                />
-              ) : null}
-            </>
-          )}
-        </View>
-
-        {isExploreMode ? (
-          <Card style={{ gap: 12, padding: 20 }}>
-            <EmptyState
-              title="Notifications Locked"
-              subtitle={
-                admissionStatus === "pending_approval"
-                  ? "Your batch request is pending Admin approval. Notifications will unlock once approved."
-                  : "Join a batch and get Admin approval to receive class updates, homework & announcements."
-              }
-            />
-            {admissionStatus !== "pending_approval" ? (
-              <PrimaryButton title="Join a Batch" onPress={() => setJoinBatchModalOpen(true)} />
+      <View style={styles.actionsRow}>
+        {isExploreMode ? null : (
+          <>
+            {data && data.unread_count > 0 ? (
+              <TouchableOpacity style={[styles.actionPill, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => markAllMut.mutate()}>
+                <CheckCheck size={14} color={palette.secondary} />
+                <Text style={[styles.actionText, { color: palette.secondary }]}>Mark all read</Text>
+              </TouchableOpacity>
             ) : null}
-          </Card>
-        ) : (
-        <>
+            {data && data.items.length > 0 ? (
+              <HoldToConfirmButton
+                compact
+                label="Hold to Clear All"
+                holdingLabel="Clearing..."
+                onConfirm={() => clearAllMut.mutate()}
+                icon={<Trash2 size={13} color={colors.error} />}
+              />
+            ) : null}
+          </>
+        )}
+      </View>
 
+      {!isExploreMode ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
           {FILTERS.map((f) => (
             <TouchableOpacity
@@ -197,22 +260,62 @@ export default function NotificationsScreen() {
             </TouchableOpacity>
           ))}
         </ScrollView>
+      ) : null}
+    </View>
+  );
 
-        {isLoading ? (
-          <>
-            <SkeletonBox height={88} />
-            <SkeletonBox height={88} />
-          </>
-        ) : isError ? (
+  return (
+    <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
+      {isExploreMode ? (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          {listHeader}
+          <Card style={{ gap: 12, padding: 20 }}>
+            <EmptyState
+              title="Notifications Locked"
+              subtitle={
+                admissionStatus === "pending_approval"
+                  ? "Your batch request is pending Admin approval. Notifications will unlock once approved."
+                  : "Join a batch and get Admin approval to receive class updates, homework & announcements."
+              }
+            />
+            {admissionStatus !== "pending_approval" ? (
+              <PrimaryButton title="Join a Batch" onPress={() => setJoinBatchModalOpen(true)} />
+            ) : null}
+          </Card>
+        </ScrollView>
+      ) : isLoading ? (
+        <View style={styles.scroll}>
+          {listHeader}
+          <SkeletonBox height={88} />
+          <SkeletonBox height={88} />
+        </View>
+      ) : isError ? (
+        <View style={styles.scroll}>
+          {listHeader}
           <ErrorState message={(error as Error).message} onRetry={refetch} />
-        ) : filteredItems.length === 0 ? (
-          <EmptyState title="All caught up" subtitle="No notifications match this filter right now." />
-        ) : (
-          filteredItems.map((item) => {
+        </View>
+      ) : (
+        <FlatList
+          data={filteredItems}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.scroll}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={<EmptyState title="All caught up" subtitle="No notifications match this filter right now." />}
+          ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: 12 }} color={palette.primary} /> : undefined}
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+          }}
+          onEndReachedThreshold={0.4}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          removeClippedSubviews
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
+          renderItem={({ item }) => {
             const unread = !item.read_at;
             const { Icon, bg, fg } = getCategoryStyle(item.category);
             return (
-              <TouchableOpacity key={item.id} activeOpacity={0.82} onPress={() => handleOpen(item)}>
+              <TouchableOpacity activeOpacity={0.82} onPress={() => handleOpen(item)}>
                 <Card style={unread ? { ...styles.unreadCard, borderColor: palette.secondary } : undefined}>
                   <View style={styles.cardRow}>
                     <View style={[styles.catIcon, { backgroundColor: bg }]}>
@@ -254,11 +357,9 @@ export default function NotificationsScreen() {
                 </Card>
               </TouchableOpacity>
             );
-          })
-        )}
-        </>
-        )}
-      </ScrollView>
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }

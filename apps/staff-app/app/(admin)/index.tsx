@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, AppState, Linking, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,6 +42,7 @@ import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { useT } from "@/hooks/useT";
 import { useThemeColors } from "@/hooks/useThemeColors";
+import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
 import { PulseDot, SkeletonHandoff } from "@/components/ui/Motion";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -93,14 +94,14 @@ function FloatingCubeDock({ items, palette }: { items: QuickCubeItem[]; palette:
     }, 80);
 
     const interval = setInterval(() => {
-      if (pausedRef.current) return;
-      let next = scrollXRef.current - 1.1;
+      if (pausedRef.current || AppState.currentState !== "active") return;
+      let next = scrollXRef.current - 1.4;
       if (next <= 0) {
         next = totalWidth;
       }
       scrollXRef.current = next;
       scrollRef.current?.scrollTo({ x: next, animated: false });
-    }, 24);
+    }, 32);
 
     return () => {
       clearTimeout(initTimer);
@@ -191,6 +192,7 @@ export default function AdminDashboardScreen() {
   const user = useAuthStore((s) => s.user);
   const t = useT();
   const palette = useThemeColors();
+  const { containerStyle } = useResponsiveLayout();
   const qc = useQueryClient();
   const [qrInput, setQrInput] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -267,50 +269,86 @@ export default function AdminDashboardScreen() {
 
   const approveStudentMut = useMutation({
     mutationFn: (id: string) => api.convertEnquiry(id, null),
+    onMutate: async (id: string) => {
+      await qc.cancelQueries({ queryKey: ["enquiries"] });
+      const prev = qc.getQueryData(["enquiries"]);
+      qc.setQueryData(["enquiries"], (old: Array<{ id: string }> | undefined) => (old ? old.filter((e) => e.id !== id) : old));
+      return { prev };
+    },
     onSuccess: (res) => {
       void qc.invalidateQueries({ queryKey: ["enquiries"] });
       void qc.invalidateQueries({ queryKey: ["students"] });
       void qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
       Alert.alert("Student Approved!", `Enrolled with ID ${res.admission_number}`);
     },
-    onError: (e) => Alert.alert("Error", (e as Error).message),
+    onError: (e, _id, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["enquiries"], ctx.prev);
+      Alert.alert("Error", (e as Error).message);
+    },
   });
 
   const rejectStudentMut = useMutation({
     mutationFn: (id: string) => api.rejectEnquiry(id, "Please contact the Ashwin Coaching office."),
+    onMutate: async (id: string) => {
+      await qc.cancelQueries({ queryKey: ["enquiries"] });
+      const prev = qc.getQueryData(["enquiries"]);
+      qc.setQueryData(["enquiries"], (old: Array<{ id: string }> | undefined) => (old ? old.filter((e) => e.id !== id) : old));
+      return { prev };
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["enquiries"] });
       void qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
       Alert.alert("Updated", "Student request rejected.");
     },
-    onError: (e) => Alert.alert("Error", (e as Error).message),
+    onError: (e, _id, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["enquiries"], ctx.prev);
+      Alert.alert("Error", (e as Error).message);
+    },
   });
 
   const approveTeacherMut = useMutation({
     mutationFn: (id: string) => api.approveTeacherRequest(id),
+    onMutate: async (id: string) => {
+      await qc.cancelQueries({ queryKey: ["teacher-requests"] });
+      const prev = qc.getQueryData(["teacher-requests"]);
+      qc.setQueryData(["teacher-requests"], (old: Array<{ id: string }> | undefined) => (old ? old.filter((tr) => tr.id !== id) : old));
+      return { prev };
+    },
     onSuccess: (res) => {
       void qc.invalidateQueries({ queryKey: ["teacher-requests"] });
       void qc.invalidateQueries({ queryKey: ["teachers"] });
       void qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
       Alert.alert("Teacher Approved!", `Assigned Employee Code ${res.employee_code}`);
     },
-    onError: (e) => Alert.alert("Error", (e as Error).message),
+    onError: (e, _id, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["teacher-requests"], ctx.prev);
+      Alert.alert("Error", (e as Error).message);
+    },
   });
 
   const rejectTeacherMut = useMutation({
     mutationFn: (id: string) => api.rejectTeacherRequest(id),
+    onMutate: async (id: string) => {
+      await qc.cancelQueries({ queryKey: ["teacher-requests"] });
+      const prev = qc.getQueryData(["teacher-requests"]);
+      qc.setQueryData(["teacher-requests"], (old: Array<{ id: string }> | undefined) => (old ? old.filter((tr) => tr.id !== id) : old));
+      return { prev };
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["teacher-requests"] });
       void qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
       Alert.alert("Updated", "Teacher request rejected.");
     },
-    onError: (e) => Alert.alert("Error", (e as Error).message),
+    onError: (e, _id, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["teacher-requests"], ctx.prev);
+      Alert.alert("Error", (e as Error).message);
+    },
   });
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, containerStyle]}
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
@@ -530,7 +568,7 @@ export default function AdminDashboardScreen() {
                   <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Attention Needed ({atRisk.length})</Text>
                 </View>
                 <Card>
-                  {atRisk.slice(0, 4).map((st, idx) => (
+                  {atRisk.slice(0, 6).map((st, idx) => (
                     <TouchableOpacity
                       key={st.student_id}
                       style={[styles.reqRow, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}
@@ -541,6 +579,20 @@ export default function AdminDashboardScreen() {
                         <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{st.batch_name} · {st.reasons.join(" · ")}</Text>
                       </View>
                       <Badge label="At Risk" tone="red" />
+                      {st.parent_phone ? (
+                        <TouchableOpacity
+                          style={[styles.iconActionBtn, { backgroundColor: palette.successLight, marginLeft: 4 }]}
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            const digits = st.parent_phone!.replace(/\D/g, "");
+                            const waNum = digits.length === 10 ? `91${digits}` : digits;
+                            const msg = `Dear Parent, this is an attendance & academic alert from Ashwin Coaching Center for ${st.full_name} (${st.batch_name}): ${st.reasons.join(", ")}. Please ensure regular attendance.`;
+                            void Linking.openURL(`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`);
+                          }}
+                        >
+                          <MessageCircle size={15} color={colors.success} />
+                        </TouchableOpacity>
+                      ) : null}
                     </TouchableOpacity>
                   ))}
                 </Card>

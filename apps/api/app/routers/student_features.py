@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.cache import rate_limit
 from app.core.database import get_db
 from app.core.deps import AuthContext, get_auth_context, require_roles, write_audit
 from app.core.exceptions import AppError
@@ -485,6 +486,7 @@ class AiAssistantChatPayload(BaseModel):
 def student_ai_assistant_chat(
     payload: AiAssistantChatPayload,
     request: Request,
+    _: None = Depends(rate_limit("ai_student", 20, 300)),
     ctx: AuthContext = Depends(require_roles("student")),
     db: Session = Depends(get_db),
 ):

@@ -1,14 +1,15 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Modal, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Download, GraduationCap, Plus, Search, Upload, UserCheck, Users } from "lucide-react-native";
 import { formatPhoneDisplay, getInitials } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
 import { GlidingSegmentedTabs } from "@/components/ui/Motion";
 import { useThemeColors } from "@/hooks/useThemeColors";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 export default function AdminPeopleHub() {
@@ -16,15 +17,29 @@ export default function AdminPeopleHub() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<"students" | "parents" | "teachers">("students");
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search.trim(), 350);
   const [importOpen, setImportOpen] = useState(false);
   const [csvText, setCsvText] = useState("Aarav Sharma,Class 10\nDiya Verma,Class 12");
   const [promoteOpen, setPromoteOpen] = useState(false);
   const [nextGrade, setNextGrade] = useState("Class 11");
 
-  const { data: students, isLoading: stLoading, isError: stErr, error: stError, refetch: refetchSt, isRefetching: stRef } = useQuery({
-    queryKey: ["students", search],
-    queryFn: () => api.listStudents({ search: search.trim() || undefined }),
+  const {
+    data: stPages,
+    isLoading: stLoading,
+    isError: stErr,
+    error: stError,
+    refetch: refetchSt,
+    isRefetching: stRef,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["students", debouncedSearch],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => api.listStudents({ search: debouncedSearch || undefined, page: pageParam }),
+    getNextPageParam: (lastPage, allPages) => (lastPage.length >= 20 ? allPages.length + 1 : undefined),
   });
+  const students = stPages?.pages.flat() ?? [];
 
   const { data: parents, isLoading: pLoading, refetch: refetchP, isRefetching: pRef } = useQuery({
     queryKey: ["admin-parents"],
@@ -130,15 +145,28 @@ export default function AdminPeopleHub() {
             </TouchableOpacity>
           </ScrollView>
 
-          <ScrollView
-            contentContainerStyle={styles.scroll}
-            refreshControl={<RefreshControl refreshing={stRef} onRefresh={() => { void refetchSt(); }} tintColor={palette.primary} />}
-          >
-            {stLoading ? <SkeletonBox height={100} /> : stErr ? <ErrorState message={(stError as Error).message} onRetry={refetchSt} /> : !students || students.length === 0 ? (
-              <EmptyState title="No students found" subtitle="Tap + Student to enroll or adjust your search." />
-            ) : (
-              students.map((s) => (
-                <TouchableOpacity key={s.id} activeOpacity={0.82} onPress={() => router.push(`/(admin)/students/${s.id}`)}>
+          {stLoading ? (
+            <View style={styles.scroll}><SkeletonBox height={100} /></View>
+          ) : stErr ? (
+            <View style={styles.scroll}><ErrorState message={(stError as Error).message} onRetry={refetchSt} /></View>
+          ) : (
+            <FlatList
+              data={students ?? []}
+              keyExtractor={(s) => s.id}
+              contentContainerStyle={styles.scroll}
+              initialNumToRender={12}
+              maxToRenderPerBatch={10}
+              windowSize={5}
+              removeClippedSubviews
+              onEndReached={() => {
+                if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+              }}
+              onEndReachedThreshold={0.4}
+              ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: 12 }} color={palette.primary} /> : undefined}
+              refreshControl={<RefreshControl refreshing={stRef} onRefresh={() => { void refetchSt(); }} tintColor={palette.primary} />}
+              ListEmptyComponent={<EmptyState title="No students found" subtitle="Tap + Student to enroll or adjust your search." />}
+              renderItem={({ item: s }) => (
+                <TouchableOpacity activeOpacity={0.82} onPress={() => router.push(`/(admin)/students/${s.id}`)}>
                   <Card style={styles.rowCard}>
                     <View style={[styles.avatar, { backgroundColor: palette.primaryLight }]}>
                       <GraduationCap size={18} color={palette.primary} />
@@ -150,24 +178,32 @@ export default function AdminPeopleHub() {
                     <Badge label={s.status.toUpperCase()} tone={s.status === "active" ? "green" : "red"} />
                   </Card>
                 </TouchableOpacity>
-              ))
-            )}
-          </ScrollView>
+              )}
+            />
+          )}
         </>
       ) : tab === "parents" ? (
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          refreshControl={<RefreshControl refreshing={pRef} onRefresh={() => { void refetchP(); }} tintColor={palette.primary} />}
-        >
-          <TouchableOpacity style={[styles.bannerBtn, { backgroundColor: palette.primaryLight, borderColor: palette.secondary }]} onPress={() => router.push("/(admin)/parents" as never)}>
-            <UserCheck size={16} color={palette.primary} />
-            <Text style={[styles.bannerText, { color: palette.primary }]}>Open Full Parent & Child Linking Console →</Text>
-          </TouchableOpacity>
-          {pLoading ? <SkeletonBox height={100} /> : !parents || parents.length === 0 ? (
-            <EmptyState title="No parents linked" subtitle="Tap + Parent to add a guardian and link children." />
-          ) : (
-            parents.map((p) => (
-              <Card key={p.id} style={styles.rowCard}>
+        pLoading ? (
+          <View style={styles.scroll}><SkeletonBox height={100} /></View>
+        ) : (
+          <FlatList
+            data={parents ?? []}
+            keyExtractor={(p) => p.id}
+            contentContainerStyle={styles.scroll}
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            removeClippedSubviews
+            refreshControl={<RefreshControl refreshing={pRef} onRefresh={() => { void refetchP(); }} tintColor={palette.primary} />}
+            ListHeaderComponent={
+              <TouchableOpacity style={[styles.bannerBtn, { backgroundColor: palette.primaryLight, borderColor: palette.secondary }]} onPress={() => router.push("/(admin)/parents" as never)}>
+                <UserCheck size={16} color={palette.primary} />
+                <Text style={[styles.bannerText, { color: palette.primary }]}>Open Full Parent & Child Linking Console →</Text>
+              </TouchableOpacity>
+            }
+            ListEmptyComponent={<EmptyState title="No parents linked" subtitle="Tap + Parent to add a guardian and link children." />}
+            renderItem={({ item: p }) => (
+              <Card style={styles.rowCard}>
                 <View style={[styles.avatar, { backgroundColor: palette.secondaryLight }]}>
                   <Text style={{ fontWeight: "800", color: palette.secondary }}>{getInitials(p.full_name)}</Text>
                 </View>
@@ -182,9 +218,9 @@ export default function AdminPeopleHub() {
                 </View>
                 <Badge label={p.login_status.toUpperCase()} tone={p.login_status === "active" ? "green" : "red"} />
               </Card>
-            ))
-          )}
-        </ScrollView>
+            )}
+          />
+        )
       ) : (
         <ScrollView
           contentContainerStyle={styles.scroll}

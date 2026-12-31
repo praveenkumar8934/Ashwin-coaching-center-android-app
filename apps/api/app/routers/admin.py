@@ -132,6 +132,7 @@ class AnnouncementCreatePayload(BaseModel):
     title: str = Field(min_length=3, max_length=180)
     body: str = Field(min_length=5, max_length=2000)
     priority: Literal["normal", "important", "urgent"] = "normal"
+    attachment_url: str | None = Field(default=None, max_length=500)
 
 
 class LeaveReviewPayload(BaseModel):
@@ -1149,6 +1150,7 @@ def create_announcement(
         sender_role=ctx.role_code,
         entity_type="announcement",
         entity_id=ann.id,
+        attachment_url=payload.attachment_url.strip() if payload.attachment_url else None,
         background_tasks=background_tasks,
     )
     write_audit(db, action="announcement.published", entity_type="announcement", entity_id=ann.id, actor=ctx.user, actor_role=ctx.role_code, request=request)

@@ -709,6 +709,7 @@ export interface AtRiskStudentItem {
   batch_name: string;
   attendance_pct: number;
   pending_homework_count: number;
+  parent_phone?: string | null;
   reasons: string[];
 }
 

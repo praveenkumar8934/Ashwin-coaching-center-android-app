@@ -7,6 +7,7 @@ const KEYS = {
   onboardingDone: "acc_onboarding_done",
   locale: "acc_locale",
   themeMode: "acc_theme_mode",
+  biometricLock: "acc_biometric_lock",
 } as const;
 
 export async function saveRefreshToken(token: string): Promise<void> {
@@ -65,4 +66,12 @@ export async function saveThemeMode(mode: "light" | "dark"): Promise<void> {
 export async function getSavedThemeMode(): Promise<"light" | "dark"> {
   const v = await SecureStore.getItemAsync(KEYS.themeMode);
   return v === "dark" ? "dark" : "light";
+}
+
+export async function getBiometricLockEnabled(): Promise<boolean> {
+  return (await SecureStore.getItemAsync(KEYS.biometricLock)) === "true";
+}
+
+export async function setBiometricLockEnabled(enabled: boolean): Promise<void> {
+  await SecureStore.setItemAsync(KEYS.biometricLock, enabled ? "true" : "false");
 }

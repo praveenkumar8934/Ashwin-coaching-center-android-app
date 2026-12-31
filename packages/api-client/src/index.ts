@@ -519,7 +519,7 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       ),
 
     listAnnouncements: () => unwrap<AnnouncementItem[]>(client.get("/api/v1/announcements")),
-    createAnnouncement: (payload: { title: string; body: string; priority: "normal" | "important" | "urgent" }) =>
+    createAnnouncement: (payload: { title: string; body: string; priority: "normal" | "important" | "urgent"; attachment_url?: string | null }) =>
       unwrap<AnnouncementItem & { notified_users: number }>(client.post("/api/v1/announcements", payload)),
 
     listLeaves: (status?: string) =>
@@ -792,6 +792,7 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       unwrap<{ student_id: string; student_name: string; admission_number: string; status: string; attendance_date: string }>(
         client.post("/api/v1/attendance/qr-checkin", { qr_payload: qrPayload })
       ),
+    deleteMyAccount: () => unwrap<{ deleted: boolean }>(client.delete("/api/v1/profile/me")),
     uploadFile: (formData: FormData, folder = "doubts") => {
       formData.append("folder", folder);
       return unwrap<{ url: string; key: string; content_type: string; bytes: number }>(

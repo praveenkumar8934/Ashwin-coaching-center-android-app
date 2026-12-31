@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "278640685328",
+    "project_id": "ashwin-coaching-center",
+    "storage_bucket": "ashwin-coaching-center.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:278640685328:android:aed0b48775134d34adb595",
+        "android_client_info": {
+          "package_name": "in.ashwincoaching.staff"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSi0apvNK_oqKeUTnL8qClEs3WCxXc2c0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:278640685328:android:cd7af8f59357604badb595",
+        "android_client_info": {
+          "package_name": "in.ashwincoaching.student"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSi0apvNK_oqKeUTnL8qClEs3WCxXc2c0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.cache import cache_get_json, cache_set_json
 from app.core.database import get_db
 from app.core.deps import AuthContext, get_linked_children, require_roles
 from app.core.exceptions import AppError
@@ -18,6 +19,7 @@ from app.models import (
     Exam,
     ExamResult,
     FeeInvoice,
+    Guardian,
     HomeworkAssignment,
     HomeworkSubmission,
     LeaveRequest,
@@ -26,6 +28,7 @@ from app.models import (
     StaffProfile,
     Student,
     StudentAttendance,
+    StudentGuardian,
     TimetableSlot,
     User,
 )
@@ -165,6 +168,10 @@ def admin_dashboard(
     db: Session = Depends(get_db),
 ):
     today = date.today()
+    cache_key = f"dashboard:admin:{today.isoformat()}"
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return ok(cached, request)
     month_start = datetime(today.year, today.month, 1, tzinfo=UTC)
 
     counts_row = db.execute(
@@ -224,33 +231,32 @@ def admin_dashboard(
         .limit(5)
     ).all()
 
-    return ok(
-        {
-            "total_students": int(total_students),
-            "active_students": int(active_students),
-            "inactive_students": int(inactive_students),
-            "total_teachers": int(total_teachers),
-            "today_attendance_pct": att_pct,
-            "present_today": int(present_today),
-            "absent_today": int(absent_today),
-            "monthly_collection_paise": int(monthly_collection),
-            "pending_fees_paise": int(pending_fees),
-            "upcoming_exams": int(upcoming_exams),
-            "open_enquiries": int(open_enquiries),
-            "pending_leave_requests": int(pending_leaves),
-            "recent_admissions": [
-                {
-                    "id": s.id,
-                    "full_name": s.full_name,
-                    "admission_number": s.admission_number,
-                    "batch_name": b.name if b else "Unassigned",
-                    "admission_date": s.admission_date.isoformat(),
-                }
-                for s, b in recent_rows
-            ],
-        },
-        request,
-    )
+    payload = {
+        "total_students": int(total_students),
+        "active_students": int(active_students),
+        "inactive_students": int(inactive_students),
+        "total_teachers": int(total_teachers),
+        "today_attendance_pct": att_pct,
+        "present_today": int(present_today),
+        "absent_today": int(absent_today),
+        "monthly_collection_paise": int(monthly_collection),
+        "pending_fees_paise": int(pending_fees),
+        "upcoming_exams": int(upcoming_exams),
+        "open_enquiries": int(open_enquiries),
+        "pending_leave_requests": int(pending_leaves),
+        "recent_admissions": [
+            {
+                "id": s.id,
+                "full_name": s.full_name,
+                "admission_number": s.admission_number,
+                "batch_name": b.name if b else "Unassigned",
+                "admission_date": s.admission_date.isoformat(),
+            }
+            for s, b in recent_rows
+        ],
+    }
+    cache_set_json(cache_key, payload, ttl_seconds=20)
+    return ok(payload, request)
 
 
 @router.get("/teacher")
@@ -259,11 +265,16 @@ def teacher_dashboard(
     ctx: AuthContext = Depends(require_roles("teacher")),
     db: Session = Depends(get_db),
 ):
+    today = date.today()
+    cache_key = f"dashboard:teacher:{ctx.user.id}:{today.isoformat()}"
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return ok(cached, request)
+
     staff = db.scalar(select(StaffProfile).where(StaffProfile.user_id == ctx.user.id))
     if not staff:
         raise AppError(404, "STAFF_PROFILE_MISSING", "Teacher profile not configured.")
 
-    today = date.today()
     dow = today.isoweekday()
 
     bs_rows = db.execute(
@@ -346,18 +357,17 @@ def teacher_dashboard(
         or 0
     )
 
-    return ok(
-        {
-            "teacher_name": ctx.user.full_name,
-            "employee_code": staff.employee_code,
-            "assigned_batches": assigned_batches,
-            "today_schedule": today_schedule,
-            "pending_homework_reviews": int(pending_reviews),
-            "upcoming_exams": int(upcoming_exams),
-            "unread_notifications": int(unread),
-        },
-        request,
-    )
+    payload = {
+        "teacher_name": ctx.user.full_name,
+        "employee_code": staff.employee_code,
+        "assigned_batches": assigned_batches,
+        "today_schedule": today_schedule,
+        "pending_homework_reviews": int(pending_reviews),
+        "upcoming_exams": int(upcoming_exams),
+        "unread_notifications": int(unread),
+    }
+    cache_set_json(cache_key, payload, ttl_seconds=20)
+    return ok(payload, request)
 
 
 @router.get("/student")
@@ -366,10 +376,17 @@ def student_dashboard(
     ctx: AuthContext = Depends(require_roles("student")),
     db: Session = Depends(get_db),
 ):
+    cache_key = f"dashboard:student:{ctx.user.id}:{date.today().isoformat()}"
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return ok(cached, request)
+
     student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
     if not student:
         raise AppError(404, "STUDENT_PROFILE_MISSING", "No student profile linked to this account.")
-    return ok(_build_student_summary(db, student), request)
+    payload = _build_student_summary(db, student)
+    cache_set_json(cache_key, payload, ttl_seconds=20)
+    return ok(payload, request)
 
 
 @router.get("/parent")
@@ -379,6 +396,11 @@ def parent_dashboard(
     ctx: AuthContext = Depends(require_roles("parent")),
     db: Session = Depends(get_db),
 ):
+    cache_key = f"dashboard:parent:{ctx.user.id}:{student_id or 'default'}:{date.today().isoformat()}"
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return ok(cached, request)
+
     children = get_linked_children(db, ctx.user.id)
     selected_child = None
     if children:
@@ -402,14 +424,13 @@ def parent_dashboard(
         or 0
     )
 
-    return ok(
-        {
-            "children": children,
-            "selected_child": selected_child,
-            "unread_absent_alerts": int(unread_absent),
-        },
-        request,
-    )
+    payload = {
+        "children": children,
+        "selected_child": selected_child,
+        "unread_absent_alerts": int(unread_absent),
+    }
+    cache_set_json(cache_key, payload, ttl_seconds=20)
+    return ok(payload, request)
 
 
 @router.get("/at-risk-students")
@@ -474,6 +495,11 @@ def at_risk_students(
             reasons.append(f"{pending_hw} Pending Homework")
         if reasons:
             batch = db.get(Batch, st.batch_id) if st.batch_id else None
+            parent_phone = db.scalar(
+                select(Guardian.phone)
+                .join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id)
+                .where(StudentGuardian.student_id == st.id)
+            )
             at_risk.append(
                 {
                     "student_id": st.id,
@@ -482,6 +508,7 @@ def at_risk_students(
                     "batch_name": batch.name if batch else "Unassigned",
                     "attendance_pct": att_pct,
                     "pending_homework_count": pending_hw,
+                    "parent_phone": parent_phone,
                     "reasons": reasons,
                 }
             )

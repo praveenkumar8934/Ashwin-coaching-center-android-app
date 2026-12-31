@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { FlatList, Linking, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -67,16 +67,22 @@ export default function AdminCommunicationScreen() {
         />
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={tab === "directory" ? cRef : lRef} onRefresh={() => { void (tab === "directory" ? refC() : refL()); }} tintColor={palette.primary} />}
-      >
-        {tab === "directory" ? (
-          cLoad ? <SkeletonBox height={100} /> : !contacts || contacts.length === 0 ? (
-            <EmptyState title="No contacts" subtitle="Students, parents & teachers with phone numbers appear here." />
-          ) : (
-            contacts.map((c) => (
-              <Card key={`${c.role}-${c.id}`} style={styles.row}>
+      {tab === "directory" ? (
+        cLoad ? (
+          <View style={styles.scroll}><SkeletonBox height={100} /></View>
+        ) : (
+          <FlatList
+            data={contacts ?? []}
+            keyExtractor={(c) => `${c.role}-${c.id}`}
+            contentContainerStyle={styles.scroll}
+            initialNumToRender={14}
+            maxToRenderPerBatch={12}
+            windowSize={5}
+            removeClippedSubviews
+            refreshControl={<RefreshControl refreshing={cRef} onRefresh={() => { void refC(); }} tintColor={palette.primary} />}
+            ListEmptyComponent={<EmptyState title="No contacts" subtitle="Students, parents & teachers with phone numbers appear here." />}
+            renderItem={({ item: c }) => (
+              <Card style={styles.row}>
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                     <Text style={[styles.name, { color: palette.textPrimary }]}>{c.name}</Text>
@@ -91,22 +97,33 @@ export default function AdminCommunicationScreen() {
                   <PhoneCall size={16} color={palette.primary} />
                 </TouchableOpacity>
               </Card>
-            ))
-          )
-        ) : lLoad ? <SkeletonBox height={100} /> : !logs || logs.length === 0 ? (
-          <EmptyState title="No communication logs" subtitle="Calls and WhatsApp messages initiated from here are logged." />
-        ) : (
-          logs.map((l) => (
-            <Card key={l.id} style={{ gap: 4 }}>
+            )}
+          />
+        )
+      ) : lLoad ? (
+        <View style={styles.scroll}><SkeletonBox height={100} /></View>
+      ) : (
+        <FlatList
+          data={logs ?? []}
+          keyExtractor={(l) => l.id}
+          contentContainerStyle={styles.scroll}
+          initialNumToRender={14}
+          maxToRenderPerBatch={12}
+          windowSize={5}
+          removeClippedSubviews
+          refreshControl={<RefreshControl refreshing={lRef} onRefresh={() => { void refL(); }} tintColor={palette.primary} />}
+          ListEmptyComponent={<EmptyState title="No communication logs" subtitle="Calls and WhatsApp messages initiated from here are logged." />}
+          renderItem={({ item: l }) => (
+            <Card style={{ gap: 4 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={[styles.name, { color: palette.textPrimary }]}>{l.recipient_name}</Text>
                 <Badge label={l.channel.toUpperCase()} tone="blue" />
               </View>
               <Text style={[styles.sub, { color: palette.textSecondary }]}>{l.message} · {formatDateIST(l.created_at)}</Text>
             </Card>
-          ))
-        )}
-      </ScrollView>
+          )}
+        />
+      )}
     </SafeAreaView>
   );
 }

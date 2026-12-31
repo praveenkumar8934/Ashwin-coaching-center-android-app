@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import {
   Alert,
-  Image,
   Linking,
   Modal,
   ScrollView,
@@ -12,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -262,6 +262,34 @@ export default function StudentProfileScreen() {
     ]);
   };
 
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      "Delete Account Permanently?",
+      "Your profile, login credentials, and active sessions will be permanently deleted. This action cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete My Account",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await api.deleteMyAccount();
+              await clearRefreshToken();
+              await clearPushToken();
+              await clearOfflineCache();
+              qc.clear();
+              clearSession(false);
+              Alert.alert("Account Deleted", "Your account has been permanently deleted.");
+              router.replace("/(auth)/login");
+            } catch (e) {
+              Alert.alert("Could Not Delete", (e as Error).message);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   if (!user) return null;
 
   const hasRealPhone = user.phone && !user.phone.startsWith("pending-");
@@ -281,7 +309,7 @@ export default function StudentProfileScreen() {
           <TouchableOpacity onPress={openAvatarMenu} disabled={savingAvatar} activeOpacity={0.85}>
             <View style={[styles.avatar, { backgroundColor: palette.primary }]}>
               {user.avatar_url ? (
-                <Image source={{ uri: user.avatar_url }} style={styles.avatarImg} />
+                <Image source={{ uri: user.avatar_url }} style={styles.avatarImg} cachePolicy="memory-disk" transition={200} />
               ) : (
                 <Text style={styles.avatarText}>{getInitials(user.full_name)}</Text>
               )}
@@ -463,6 +491,7 @@ export default function StudentProfileScreen() {
         </View>
 
         <PrimaryButton title={t("signOut")} variant="danger" onPress={handleLogout} style={{ marginTop: 4 }} />
+        <PrimaryButton title="Delete My Account" variant="outline" onPress={handleDeleteAccount} style={{ marginTop: 8, borderColor: palette.error }} />
         <View style={styles.footerRow}>
           <ShieldCheck size={13} color={palette.textMuted} />
           <Text style={[styles.footer, { color: palette.textMuted }]}>Ashwin Coaching Center · Student App v1.0.0</Text>

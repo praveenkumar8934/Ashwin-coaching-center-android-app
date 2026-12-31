@@ -1,5 +1,5 @@
 import React from "react";
-import { ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Linking, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -20,12 +20,20 @@ export default function DigitalReceiptScreen() {
     queryFn: () => api.getReceiptDetail(receiptId),
   });
 
+  const buildMessage = () => {
+    if (!data) return "";
+    const s = data.snapshot;
+    return `${s.institute_name}\nOfficial Fee Receipt: ${data.receipt_number}\nStudent: ${s.student_name} (${s.admission_number})\nPeriod: ${s.period_label}\nAmount Paid: ${formatINR(data.amount_paise)}\nMode: ${data.payment_mode.toUpperCase()}\nDate: ${formatDateIST(data.issued_at)}`;
+  };
+
   const handleShare = async () => {
     if (!data) return;
-    const s = data.snapshot;
-    await Share.share({
-      message: `${s.institute_name}\nOfficial Fee Receipt: ${data.receipt_number}\nStudent: ${s.student_name} (${s.admission_number})\nPeriod: ${s.period_label}\nAmount Paid: ${formatINR(data.amount_paise)}\nMode: ${data.payment_mode.toUpperCase()}\nDate: ${formatDateIST(data.issued_at)}`,
-    });
+    await Share.share({ message: buildMessage() });
+  };
+
+  const handleWhatsApp = () => {
+    if (!data) return;
+    void Linking.openURL(`https://wa.me/?text=${encodeURIComponent(buildMessage())}`);
   };
 
   return (
@@ -78,7 +86,10 @@ export default function DigitalReceiptScreen() {
               ))}
             </View>
 
-            <PrimaryButton title="Share Receipt" onPress={handleShare} style={{ marginTop: 12 }} />
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+              <PrimaryButton title="Share Receipt" variant="outline" onPress={handleShare} style={{ flex: 1 }} />
+              <PrimaryButton title="Send WhatsApp" onPress={handleWhatsApp} style={{ flex: 1, backgroundColor: "#16A34A" }} />
+            </View>
           </Card>
         ) : null}
       </ScrollView>

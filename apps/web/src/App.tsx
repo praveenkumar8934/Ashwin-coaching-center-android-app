@@ -175,6 +175,92 @@ export default function App() {
     address: "Main Road, Academic Campus",
   };
   const batches = site && site.batches.length > 0 ? site.batches : DEFAULT_COURSES;
+  const [showPrivacy, setShowPrivacy] = useState<boolean>(
+    () => typeof window !== "undefined" && (window.location.pathname === "/privacy" || window.location.hash === "#privacy")
+  );
+
+  useEffect(() => {
+    const onPop = () => {
+      setShowPrivacy(window.location.pathname === "/privacy" || window.location.hash === "#privacy");
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const openPrivacy = (e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    window.history.pushState({}, "", "/privacy");
+    setShowPrivacy(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const closePrivacy = (e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    window.history.pushState({}, "", "/");
+    setShowPrivacy(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  if (showPrivacy) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[var(--bg-paper)] text-[var(--text-primary)]">
+        <header className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--bg-paper)]/95 backdrop-blur-sm">
+          <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
+            <a href="/" onClick={closePrivacy} className="flex items-center gap-3">
+              <img src="/logo.jpg" alt="Ashwin Coaching Center Logo" className="h-10 w-10 rounded-lg border border-[var(--border-hairline)] object-contain bg-white p-0.5" />
+              <span className="text-base font-semibold text-[var(--bg-ink)]">{inst.name}</span>
+            </a>
+            <button onClick={closePrivacy} className="rounded-full border border-[var(--border-hairline)] px-4 py-1.5 text-sm font-semibold hover:bg-black/5">
+              ← Back to Home
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-12 space-y-8">
+          <div className="space-y-2 border-b border-[var(--border-hairline)] pb-6">
+            <p className="text-xs font-bold uppercase tracking-widest text-[var(--accent)]">Legal &amp; Compliance</p>
+            <h1 className="text-3xl font-bold text-[var(--bg-ink)]">Privacy Policy &amp; Account Deletion</h1>
+            <p className="text-sm text-[var(--text-secondary)]">Last updated: December 31, 2026 · Applies to {inst.name} Website, Student App, and Staff App</p>
+          </div>
+
+          <section className="space-y-2">
+            <h2 className="text-lg font-bold text-[var(--bg-ink)]">1. Information We Collect</h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              When you register or are enrolled at {inst.name}, we collect only the information required for academic and institute management: full name, email address, mobile number, class/grade, parent contact details, attendance logs, homework submissions, exam marks, and fee payment records.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-lg font-bold text-[var(--bg-ink)]">2. Camera &amp; Media Permissions</h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              Our mobile apps request Camera and Photo Library permissions solely for: (a) scanning Student ID Card QR codes to mark attendance in the Staff App, (b) uploading homework or doubt photos in the Student App, and (c) updating optional profile photos. We never record background video or access your camera without your direct action.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-lg font-bold text-[var(--bg-ink)]">3. Data Storage, Security &amp; Sharing</h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              All data is transmitted over HTTPS/TLS and stored securely in encrypted cloud databases. We do not sell, rent, or share student, parent, or staff personal data with third-party advertisers.
+            </p>
+          </section>
+
+          <section id="delete-account" className="space-y-2 rounded-xl border border-[var(--border-hairline)] bg-white/60 p-5">
+            <h2 className="text-lg font-bold text-[var(--bg-ink)]">4. Account &amp; Data Deletion</h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              You can permanently delete your account at any time directly inside the Student App or Staff App by opening <strong>Profile → Delete My Account</strong>. This immediately revokes all active sessions, disables push notifications, and removes your personal contact details (name, email, phone, password, and avatar). You may also request deletion by emailing <strong>{inst.email || "admissions@ashwincoaching.in"}</strong> or calling <strong>{inst.support_phone}</strong>.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-lg font-bold text-[var(--bg-ink)]">5. Contact Us</h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              {inst.name} · {inst.address} · Phone: {inst.support_phone} · Email: {inst.email || "admissions@ashwincoaching.in"}
+            </p>
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-paper)] text-[var(--text-primary)]">
@@ -294,7 +380,7 @@ export default function App() {
             <div className="lg:col-span-5">
               <div className="rounded-2xl border border-[var(--border-ink-hairline)] bg-[var(--bg-ink-elevated)] p-6 space-y-5">
                 <div className="flex items-center gap-3.5">
-                  <img src="/logo.jpg" alt="Ashwin Coaching Center" className="h-12 w-12 rounded-lg bg-white p-0.5 object-contain" />
+                  <img src="/logo.jpg" alt="Ashwin Coaching Center" loading="lazy" decoding="async" className="h-12 w-12 rounded-lg bg-white p-0.5 object-contain" />
                   <div>
                     <h2 className="text-lg font-semibold text-white">Student &amp; Parent App</h2>
                     <p className="text-xs text-[var(--text-on-ink-muted)]">Connected directly with classroom operations</p>
@@ -428,7 +514,7 @@ export default function App() {
               site.gallery.map((g) => (
                 <div key={g.id} className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                   {g.image_url.startsWith("http") ? (
-                    <img src={g.image_url} alt={g.title} className="h-48 w-full object-cover" loading="lazy" />
+                    <img src={g.image_url} alt={g.title} className="h-48 w-full object-cover" loading="lazy" decoding="async" />
                   ) : null}
                   <div className="p-5">
                     <span className="inline-block rounded-md bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--bg-ink)]">
@@ -687,7 +773,7 @@ export default function App() {
         <div className="mx-auto grid max-w-7xl gap-8 px-6 md:grid-cols-3 lg:px-8">
           <div>
             <div className="flex items-center gap-3">
-              <img src="/logo.jpg" alt="Ashwin Coaching Center" className="h-10 w-10 rounded-lg bg-white p-0.5 object-contain" />
+              <img src="/logo.jpg" alt="Ashwin Coaching Center" loading="lazy" decoding="async" className="h-10 w-10 rounded-lg bg-white p-0.5 object-contain" />
               <span className="text-lg font-semibold text-white">{inst.name}</span>
             </div>
             <p className="mt-3 text-sm text-[var(--text-on-ink-muted)]">
@@ -709,6 +795,7 @@ export default function App() {
               <a href="#gallery" className="hover:text-white transition-colors">Toppers &amp; Gallery</a>
               <a href="#notices" className="hover:text-white transition-colors">Notices &amp; Calendar</a>
               <a href="#enquiry" className="hover:text-white transition-colors">Admission Enquiry</a>
+              <a href="/privacy" onClick={openPrivacy} className="hover:text-white transition-colors">Privacy Policy</a>
               <a
                 href="https://expo.dev/artifacts/eas/FgYT82iSHFHi9HTFyaap0AYp6LWnF4hb8sqTCeEGkG8.apk"
                 download="AshwinCoachingStaff.apk"

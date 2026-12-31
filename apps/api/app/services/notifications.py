@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
+from app.core.resilience import circuit_breaker, enqueue_job
 from app.models import (
     BatchSubject,
     DevicePushToken,
@@ -329,7 +330,7 @@ async def _deliver_realtime_and_push(
                     )
                 )
 
-        if messages:
+        if messages and circuit_breaker.allow_request("expo_push"):
             headers = {"Content-Type": "application/json", "Accept": "application/json"}
             if settings.expo_access_token:
                 headers["Authorization"] = f"Bearer {settings.expo_access_token}"
@@ -348,10 +349,13 @@ async def _deliver_realtime_and_push(
                             if resp.status_code < 500:
                                 body = resp.json()
                                 resp_data = body.get("data") if isinstance(body, dict) else None
+                                circuit_breaker.record_success("expo_push")
                                 break
                             last_err = f"HTTP {resp.status_code}"
+                            circuit_breaker.record_failure("expo_push")
                         except Exception as exc:
                             last_err = str(exc)
+                            circuit_breaker.record_failure("expo_push")
                         if attempt == 0:
                             await asyncio.sleep(0.5)
 
@@ -545,6 +549,6 @@ def dispatch_notifications(
     ]
 
     if background_tasks is not None:
-        background_tasks.add_task(_deliver_realtime_and_push, payloads, unread_counts)
+        enqueue_job(background_tasks, _deliver_realtime_and_push, payloads, unread_counts)
 
     return created

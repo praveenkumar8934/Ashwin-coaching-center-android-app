@@ -59,6 +59,7 @@ const config: ExpoConfig = {
         color: "#173B68",
       },
     ],
+    "expo-image",
   ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "https://ashwin-coaching-api.vercel.app",

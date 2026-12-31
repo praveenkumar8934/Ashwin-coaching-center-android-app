@@ -13,6 +13,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.cache import rate_limit
 from app.core.database import get_db
 from app.core.deps import AuthContext, get_auth_context, serialize_user, write_audit
 from app.core.exceptions import AppError
@@ -372,7 +373,12 @@ def _create_pending_user(
 
 
 @router.post("/email/login")
-def email_login(payload: EmailLoginPayload, request: Request, db: Session = Depends(get_db)):
+def email_login(
+    payload: EmailLoginPayload,
+    request: Request,
+    _: None = Depends(rate_limit("auth_login", 20, 300)),
+    db: Session = Depends(get_db),
+):
     email = payload.email.strip().lower()
     user = db.scalar(select(User).where(func.lower(User.email) == email))
     if not user:
@@ -399,6 +405,7 @@ def email_register_student(
     payload: EmailRegisterPayload,
     request: Request,
     background_tasks: BackgroundTasks,
+    _: None = Depends(rate_limit("auth_register", 10, 300)),
     db: Session = Depends(get_db),
 ):
     from app.services.notifications import dispatch_notifications

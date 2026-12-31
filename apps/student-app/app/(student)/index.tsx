@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { AppState, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ import { formatINR, formatTimeShort } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { useT } from "@/hooks/useT";
 import { useThemeColors } from "@/hooks/useThemeColors";
+import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { Badge, Card, EmptyState, ErrorState, KpiTile, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
 import { useIsStudentExploreMode } from "@/components/ExploreBatchModal";
 import { useAuthStore } from "@/store/authStore";
@@ -76,14 +78,14 @@ function FloatingCubeDock({ items, palette }: { items: QuickCubeItem[]; palette:
     }, 80);
 
     const interval = setInterval(() => {
-      if (pausedRef.current) return;
-      let next = scrollXRef.current - 1.1;
+      if (pausedRef.current || AppState.currentState !== "active") return;
+      let next = scrollXRef.current - 1.4;
       if (next <= 0) {
         next = totalWidth;
       }
       scrollXRef.current = next;
       scrollRef.current?.scrollTo({ x: next, animated: false });
-    }, 24);
+    }, 32);
 
     return () => {
       clearTimeout(initTimer);
@@ -162,6 +164,7 @@ function FloatingCubeDock({ items, palette }: { items: QuickCubeItem[]; palette:
 export default function StudentDashboardScreen() {
   const t = useT();
   const palette = useThemeColors();
+  const { containerStyle } = useResponsiveLayout();
   const user = useAuthStore((s) => s.user);
   const setJoinBatchModalOpen = useAuthStore((s) => s.setJoinBatchModalOpen);
   const isExploreMode = useIsStudentExploreMode();
@@ -228,11 +231,11 @@ export default function StudentDashboardScreen() {
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, containerStyle]}
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { if (!isExploreMode) void refetch(); }} tintColor={palette.primary} />}
       >
         <View style={styles.header}>
-          <Image source={require("../../assets/images/logo.jpg")} style={styles.miniLogo} resizeMode="contain" />
+          <Image source={require("../../assets/images/logo.jpg")} style={styles.miniLogo} contentFit="contain" />
           <View style={{ flex: 1 }}>
             <Text style={[styles.greeting, { color: palette.textPrimary }]}>{`Hi, ${firstName}`}</Text>
             <Text style={[styles.sub, { color: palette.textSecondary }]} numberOfLines={1}>
@@ -361,7 +364,7 @@ export default function StudentDashboardScreen() {
                     {gallery.slice(0, 6).map((g) => (
                       <Card key={g.id} style={{ width: 200, gap: 6, padding: 10 }}>
                         {g.image_url.startsWith("http") ? (
-                          <Image source={{ uri: g.image_url }} style={{ width: "100%", height: 96, borderRadius: radii.md }} resizeMode="cover" />
+                          <Image source={{ uri: g.image_url }} style={{ width: "100%", height: 96, borderRadius: radii.md }} contentFit="cover" cachePolicy="memory-disk" transition={200} />
                         ) : null}
                         <Text style={[styles.rowTitle, { color: palette.textPrimary }]} numberOfLines={1}>{g.title}</Text>
                         <Text style={[styles.rowSub, { color: palette.textSecondary }]} numberOfLines={2}>{g.caption || g.category.toUpperCase()}</Text>

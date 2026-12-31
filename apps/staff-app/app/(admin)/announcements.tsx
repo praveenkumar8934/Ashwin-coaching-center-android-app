@@ -28,6 +28,7 @@ export default function AnnouncementsScreen() {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [attachmentUrl, setAttachmentUrl] = useState("");
   const [priority, setPriority] = useState<"normal" | "important" | "urgent">("important");
   const [readSummary, setReadSummary] = useState<{ title: string; total: number; read: number; readers: string[] } | null>(null);
 
@@ -58,6 +59,7 @@ export default function AnnouncementsScreen() {
       setOpen(false);
       setTitle("");
       setBody("");
+      setAttachmentUrl("");
       Alert.alert("Broadcast Sent", `Notified ${res.notified_users} active user(s).`);
     },
     onError: (e) => Alert.alert("Error", (e as Error).message),
@@ -68,7 +70,12 @@ export default function AnnouncementsScreen() {
       Alert.alert("Missing Details", "Please enter both an announcement title and message.");
       return;
     }
-    postMut.mutate({ title: title.trim(), body: body.trim(), priority });
+    postMut.mutate({
+      title: title.trim(),
+      body: body.trim(),
+      priority,
+      attachment_url: attachmentUrl.trim() || null,
+    });
   };
 
   return (
@@ -176,6 +183,15 @@ export default function AnnouncementsScreen() {
                 multiline
                 value={body}
                 onChangeText={setBody}
+              />
+              <TextInput
+                style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]}
+                placeholder="PDF / Image URL (optional)"
+                placeholderTextColor={palette.textMuted}
+                autoCapitalize="none"
+                keyboardType="url"
+                value={attachmentUrl}
+                onChangeText={setAttachmentUrl}
               />
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {(["normal", "important", "urgent"] as const).map((p) => (

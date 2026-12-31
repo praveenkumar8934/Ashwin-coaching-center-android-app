@@ -1,30 +1,49 @@
 import React, { useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus, Search } from "lucide-react-native";
 import { getInitials } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
 import { useThemeColors } from "@/hooks/useThemeColors";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { colors, radii, spacing } from "@/theme/tokens";
 
 const STATUS_FILTERS = ["all", "active", "inactive", "suspended"] as const;
 
 export default function AdminStudentsScreen() {
   const palette = useThemeColors();
+  const { numColumns, containerStyle } = useResponsiveLayout();
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search.trim(), 350);
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>("all");
 
-  const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
-    queryKey: ["students", search.trim(), statusFilter],
-    queryFn: () =>
+  const {
+    data: pagesData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isRefetching,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["students", debouncedSearch, statusFilter],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
       api.listStudents({
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         status: statusFilter,
+        page: pageParam,
       }),
+    getNextPageParam: (lastPage, allPages) => (lastPage.length >= 20 ? allPages.length + 1 : undefined),
   });
+
+  const data = pagesData?.pages.flat() ?? [];
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]}>
@@ -73,41 +92,55 @@ export default function AdminStudentsScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.primary} />}
-      >
-        {isLoading ? (
-          <>
-            <SkeletonBox height={76} />
-            <SkeletonBox height={76} />
-            <SkeletonBox height={76} />
-          </>
-        ) : isError ? (
+      {isLoading ? (
+        <View style={styles.scroll}>
+          <SkeletonBox height={76} />
+          <SkeletonBox height={76} />
+          <SkeletonBox height={76} />
+        </View>
+      ) : isError ? (
+        <View style={styles.scroll}>
           <ErrorState message={(error as Error).message} onRetry={refetch} />
-        ) : !data || data.length === 0 ? (
-          <EmptyState title="No students found" subtitle="Try clearing your search filter or enroll a new student." />
-        ) : (
-          data.map((st) => (
-            <TouchableOpacity key={st.id} activeOpacity={0.82} onPress={() => router.push(`/(admin)/students/${st.id}`)}>
+        </View>
+      ) : (
+        <FlatList
+          key={`students-cols-${numColumns}`}
+          numColumns={numColumns}
+          columnWrapperStyle={numColumns > 1 ? { gap: 10 } : undefined}
+          data={data ?? []}
+          keyExtractor={(st) => st.id}
+          contentContainerStyle={[styles.scroll, containerStyle]}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          removeClippedSubviews
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+          }}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: 12 }} color={palette.primary} /> : undefined}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={palette.primary} />}
+          ListEmptyComponent={<EmptyState title="No students found" subtitle="Try clearing your search filter or enroll a new student." />}
+          renderItem={({ item: st }) => (
+            <TouchableOpacity style={numColumns > 1 ? { flex: 1 } : undefined} activeOpacity={0.82} onPress={() => router.push(`/(admin)/students/${st.id}`)}>
               <Card style={styles.studentCard}>
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarText}>{getInitials(st.full_name)}</Text>
+                <View style={[styles.avatar, { backgroundColor: palette.primaryLight }]}>
+                  <Text style={[styles.avatarText, { color: palette.primary }]}>{getInitials(st.full_name)}</Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.name}>{st.full_name}</Text>
-                  <Text style={styles.meta}>{st.admission_number} · {st.grade_name}</Text>
-                  <Text style={styles.batch}>{st.batch_name}</Text>
+                  <Text style={[styles.name, { color: palette.textPrimary }]}>{st.full_name}</Text>
+                  <Text style={[styles.meta, { color: palette.textSecondary }]}>{st.admission_number} · {st.grade_name}</Text>
+                  <Text style={[styles.batch, { color: palette.textMuted }]}>{st.batch_name}</Text>
                 </View>
                 <View style={{ alignItems: "flex-end", gap: 6 }}>
                   <Badge label={st.status} tone={st.status === "active" ? "green" : st.status === "suspended" ? "red" : "slate"} />
-                  <ChevronRight size={16} color={colors.textMuted} />
+                  <ChevronRight size={16} color={palette.textMuted} />
                 </View>
               </Card>
             </TouchableOpacity>
-          ))
-        )}
-      </ScrollView>
+          )}
+        />
+      )}
     </SafeAreaView>
   );
 }

@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.core.config import get_settings
+from app.core.resilience import circuit_breaker
 
 
 def _sign(key: bytes, msg: str) -> bytes:
@@ -64,6 +65,9 @@ def upload_bytes_to_r2(*, object_key: str, data: bytes, content_type: str) -> st
         f"SignedHeaders={signed_headers}, Signature={signature}"
     )
 
+    if not circuit_breaker.allow_request("r2"):
+        raise RuntimeError("R2 upload temporarily paused by circuit breaker")
+
     resp = httpx.put(
         url,
         content=data,
@@ -76,7 +80,10 @@ def upload_bytes_to_r2(*, object_key: str, data: bytes, content_type: str) -> st
         timeout=20.0,
     )
     if resp.status_code not in (200, 201):
+        circuit_breaker.record_failure("r2")
         raise RuntimeError(f"R2 upload failed with status {resp.status_code}")
+
+    circuit_breaker.record_success("r2")
 
     public_base = settings.r2_public_url.rstrip("/")
     return f"{public_base}/{clean_key}" if public_base else url

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { Alert, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, AppState, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -67,14 +67,14 @@ function FloatingCubeDock({ items, palette }: { items: QuickCubeItem[]; palette:
     }, 80);
 
     const interval = setInterval(() => {
-      if (pausedRef.current) return;
-      let next = scrollXRef.current - 1.1;
+      if (pausedRef.current || AppState.currentState !== "active") return;
+      let next = scrollXRef.current - 1.4;
       if (next <= 0) {
         next = totalWidth;
       }
       scrollXRef.current = next;
       scrollRef.current?.scrollTo({ x: next, animated: false });
-    }, 24);
+    }, 32);
 
     return () => {
       clearTimeout(initTimer);
