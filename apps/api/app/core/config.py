@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     upstash_redis_rest_url: str = ""
     upstash_redis_rest_token: str = ""
     upstash_qstash_token: str = ""
+    sentry_dsn: str = ""
 
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:8081"
     seed_dev_data: bool = True

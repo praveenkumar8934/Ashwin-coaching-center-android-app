@@ -395,7 +395,7 @@ export default function App() {
                   ))}
                 </ul>
                 <a
-                  href="https://expo.dev/artifacts/eas/0-Tid2bkeJbZZAcCGl9XBfurHcdaimOXgsInlNwLMRg.apk"
+                  href="https://expo.dev/artifacts/eas/QTB2w6-5M36tl5CqUBpbRFZBV2a53TjcDKSYwygRlTI.apk"
                   download="AshwinCoachingStudent.apk"
                   rel="noopener noreferrer"
                   className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-white text-sm font-semibold text-[var(--bg-ink)] transition-colors hover:bg-slate-100 cursor-pointer"
@@ -797,7 +797,7 @@ export default function App() {
               <a href="#enquiry" className="hover:text-white transition-colors">Admission Enquiry</a>
               <a href="/privacy" onClick={openPrivacy} className="hover:text-white transition-colors">Privacy Policy</a>
               <a
-                href="https://expo.dev/artifacts/eas/FgYT82iSHFHi9HTFyaap0AYp6LWnF4hb8sqTCeEGkG8.apk"
+                href="https://expo.dev/artifacts/eas/mnelYPpo8ISP3p2Kz3XXadEn_uswRn-ce5UhPh-m5PI.apk"
                 download="AshwinCoachingStaff.apk"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-[var(--accent-warm)] font-medium hover:text-amber-300 transition-colors"

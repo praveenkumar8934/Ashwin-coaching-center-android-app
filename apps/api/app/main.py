@@ -39,6 +39,18 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    if settings.sentry_dsn:
+        try:
+            import sentry_sdk
+
+            sentry_sdk.init(
+                dsn=settings.sentry_dsn,
+                environment=settings.app_env,
+                traces_sample_rate=0.2,
+                send_default_pii=False,
+            )
+        except Exception:
+            pass
     app = FastAPI(
         title="Ashwin Coaching Center — CoachingOS API",
         version="0.1.0",
@@ -86,6 +98,12 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def generic_err_handler(request: Request, _exc: Exception):
+        try:
+            import sentry_sdk
+
+            sentry_sdk.capture_exception(_exc)
+        except Exception:
+            pass
         return JSONResponse(status_code=500, content=err("INTERNAL_SERVER_ERROR", "An unexpected server error occurred.", request))
 
     app.include_router(health.router)
