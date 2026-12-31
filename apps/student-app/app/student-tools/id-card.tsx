@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import Svg, { Rect } from "react-native-svg";
 import QRCode from "qrcode";
-import { ArrowLeft, Share2 } from "lucide-react-native";
+import { ArrowLeft, Share2, ShieldCheck } from "lucide-react-native";
 import { getInitials } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
@@ -82,31 +82,79 @@ export default function StudentDigitalIdCardScreen() {
         ) : isError ? (
           <ErrorState message={(error as Error).message} onRetry={refetch} />
         ) : data ? (
-          <Card style={styles.idCard}>
+          <View style={[styles.idCardShell, { backgroundColor: palette.surface, borderColor: "#D4AF37" }]}>
+            {/* Top Royal Navy & Gold Header */}
             <View style={styles.idHeader}>
-              <Image source={require("../../assets/images/logo.jpg")} style={styles.logo} resizeMode="contain" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.inst}>{data.institute_name}</Text>
-                <Text style={styles.tag}>OFFICIAL STUDENT IDENTITY CARD</Text>
+              <View style={styles.idHeaderTop}>
+                <Image source={require("../../assets/images/logo.jpg")} style={styles.logo} resizeMode="contain" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.inst} numberOfLines={1}>{data.institute_name.toUpperCase()}</Text>
+                  <Text style={styles.tag}>OFFICIAL STUDENT IDENTITY PASS</Text>
+                </View>
+                <View style={styles.statusPill}>
+                  <View style={styles.statusDot} />
+                  <Text style={styles.statusText}>{data.status.toUpperCase()}</Text>
+                </View>
               </View>
             </View>
+            <View style={styles.goldRule} />
 
+            {/* Student Identity */}
             <View style={styles.body}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{getInitials(data.student_name)}</Text>
+              <View style={styles.avatarRing}>
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>{getInitials(data.student_name)}</Text>
+                </View>
               </View>
               <Text style={[styles.name, { color: palette.textPrimary }]}>{data.student_name}</Text>
-              <Text style={[styles.adm, { color: palette.secondary }]}>{data.admission_number}</Text>
-              <Text style={[styles.batch, { color: palette.textSecondary }]}>{data.grade_name} · {data.batch_name}</Text>
-              <Badge label={data.status.toUpperCase()} tone="green" />
 
+              <View style={styles.admPill}>
+                <Text style={styles.adm}>{data.admission_number}</Text>
+              </View>
+
+              {/* 2x2 Metadata Strip */}
+              <View style={[styles.metaGrid, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
+                <View style={styles.metaCell}>
+                  <Text style={[styles.metaLbl, { color: palette.textMuted }]}>CLASS</Text>
+                  <Text style={[styles.metaVal, { color: palette.textPrimary }]} numberOfLines={1}>{data.grade_name}</Text>
+                </View>
+                <View style={[styles.metaDivider, { backgroundColor: palette.border }]} />
+                <View style={styles.metaCell}>
+                  <Text style={[styles.metaLbl, { color: palette.textMuted }]}>BATCH</Text>
+                  <Text style={[styles.metaVal, { color: palette.textPrimary }]} numberOfLines={1}>{data.batch_name}</Text>
+                </View>
+              </View>
+
+              <View style={[styles.metaGrid, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, marginTop: 6 }]}>
+                <View style={styles.metaCell}>
+                  <Text style={[styles.metaLbl, { color: palette.textMuted }]}>ENROLLED</Text>
+                  <Text style={[styles.metaVal, { color: palette.textPrimary }]} numberOfLines={1}>{data.admission_date}</Text>
+                </View>
+                <View style={[styles.metaDivider, { backgroundColor: palette.border }]} />
+                <View style={styles.metaCell}>
+                  <Text style={[styles.metaLbl, { color: palette.textMuted }]}>HELPLINE</Text>
+                  <Text style={[styles.metaVal, { color: palette.textPrimary }]} numberOfLines={1}>{data.institute_phone}</Text>
+                </View>
+              </View>
+
+              {/* Verified QR Attendance Pass */}
               <View style={[styles.qrBox, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
-                <Text style={[styles.qrLabel, { color: palette.textMuted }]}>QR ATTENDANCE PASS</Text>
-                <RealQrCodeSvg payload={qrCodeValue} />
-                <Text style={[styles.qrVal, { color: palette.textPrimary }]}>{qrCodeValue}</Text>
+                <View style={styles.qrHeaderRow}>
+                  <ShieldCheck size={14} color="#16A34A" />
+                  <Text style={[styles.qrLabel, { color: palette.textSecondary }]}>VERIFIED QR ATTENDANCE PASS</Text>
+                </View>
+                <View style={styles.qrFrame}>
+                  <RealQrCodeSvg payload={qrCodeValue} size={172} />
+                </View>
+                <Text style={[styles.qrVal, { color: palette.textMuted }]} numberOfLines={1}>{qrCodeValue}</Text>
               </View>
             </View>
-          </Card>
+
+            {/* Bottom Security Footer */}
+            <View style={styles.idFooter}>
+              <Text style={styles.idFooterText}>CRYPTOGRAPHICALLY SIGNED · PRINT-READY</Text>
+            </View>
+          </View>
         ) : null}
       </ScrollView>
     </SafeAreaView>
@@ -118,19 +166,43 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: 8 },
   backBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
   title: { fontSize: 19, fontWeight: "800", color: colors.textPrimary },
-  scroll: { padding: spacing.lg, paddingBottom: 32 },
-  idCard: { padding: 0, overflow: "hidden" },
-  idHeader: { backgroundColor: colors.primary, padding: 16, flexDirection: "row", alignItems: "center", gap: 12 },
-  logo: { width: 48, height: 48, borderRadius: 10, backgroundColor: colors.white },
-  inst: { fontSize: 16, fontWeight: "800", color: colors.white },
-  tag: { fontSize: 10, letterSpacing: 1, color: "rgba(255,255,255,0.8)", marginTop: 2 },
-  body: { alignItems: "center", padding: 24, gap: 8 },
-  avatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center", marginBottom: 4 },
-  avatarText: { fontSize: 26, fontWeight: "800", color: colors.primary },
-  name: { fontSize: 22, fontWeight: "800", color: colors.textPrimary },
-  adm: { fontSize: 14, fontWeight: "700", color: colors.secondary },
-  batch: { fontSize: 13, color: colors.textSecondary },
-  qrBox: { marginTop: 12, width: "100%", alignItems: "center", backgroundColor: colors.surfaceAlt, padding: 14, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, gap: 10 },
-  qrLabel: { fontSize: 10, fontWeight: "800", color: colors.textMuted, letterSpacing: 1 },
-  qrVal: { fontSize: 11, fontWeight: "700", color: colors.textPrimary },
+  scroll: { padding: spacing.lg, paddingBottom: 36 },
+  idCardShell: {
+    borderRadius: 24,
+    borderWidth: 1.5,
+    overflow: "hidden",
+    shadowColor: "#0B1F3A",
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 7,
+  },
+  idHeader: { backgroundColor: "#0B1F3A", paddingHorizontal: 18, paddingVertical: 16 },
+  idHeaderTop: { flexDirection: "row", alignItems: "center", gap: 12 },
+  logo: { width: 46, height: 46, borderRadius: 12, backgroundColor: colors.white, borderWidth: 1.5, borderColor: "#D4AF37" },
+  inst: { fontSize: 13.5, fontWeight: "900", color: colors.white, letterSpacing: 0.8 },
+  tag: { fontSize: 9.5, fontWeight: "700", letterSpacing: 1.1, color: "#FCD34D", marginTop: 2 },
+  statusPill: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(74,222,128,0.16)", paddingHorizontal: 9, paddingVertical: 4, borderRadius: radii.full, borderWidth: 1, borderColor: "rgba(74,222,128,0.4)" },
+  statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#4ADE80" },
+  statusText: { fontSize: 9.5, fontWeight: "800", color: "#4ADE80" },
+  goldRule: { height: 3.5, backgroundColor: "#D4AF37" },
+  body: { alignItems: "center", paddingHorizontal: 20, paddingTop: 20, paddingBottom: 18 },
+  avatarRing: { width: 86, height: 86, borderRadius: 43, borderWidth: 2.5, borderColor: "#D4AF37", padding: 3, marginBottom: 8 },
+  avatar: { flex: 1, borderRadius: 40, backgroundColor: "#0B1F3A", alignItems: "center", justifyContent: "center" },
+  avatarText: { fontSize: 26, fontWeight: "900", color: "#FCD34D", letterSpacing: 1 },
+  name: { fontSize: 22, fontWeight: "900", textAlign: "center" },
+  admPill: { marginTop: 6, marginBottom: 14, backgroundColor: "rgba(212,175,55,0.14)", paddingHorizontal: 14, paddingVertical: 5, borderRadius: radii.full, borderWidth: 1, borderColor: "rgba(212,175,55,0.45)" },
+  adm: { fontSize: 13, fontWeight: "800", color: "#B45309", letterSpacing: 0.8 },
+  metaGrid: { width: "100%", flexDirection: "row", alignItems: "center", borderRadius: 14, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 12 },
+  metaCell: { flex: 1, alignItems: "center", gap: 2 },
+  metaDivider: { width: 1, height: 28 },
+  metaLbl: { fontSize: 9.5, fontWeight: "800", letterSpacing: 0.8 },
+  metaVal: { fontSize: 12.5, fontWeight: "800" },
+  qrBox: { marginTop: 14, width: "100%", alignItems: "center", padding: 14, borderRadius: 18, borderWidth: 1, gap: 10 },
+  qrHeaderRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  qrLabel: { fontSize: 10.5, fontWeight: "800", letterSpacing: 0.9 },
+  qrFrame: { padding: 4, borderRadius: 16, borderWidth: 1.5, borderColor: "#D4AF37", backgroundColor: "#FFFFFF" },
+  qrVal: { fontSize: 10.5, fontWeight: "700", letterSpacing: 0.3 },
+  idFooter: { backgroundColor: "#0B1F3A", paddingVertical: 9, alignItems: "center" },
+  idFooterText: { fontSize: 9.5, fontWeight: "800", color: "rgba(255,255,255,0.75)", letterSpacing: 1.2 },
 });
