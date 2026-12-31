@@ -72,7 +72,7 @@ def test_student_crud_and_id_card(client: TestClient):
 
     card = client.get(f"/api/v1/students/{sid}/id-card", headers=h)
     assert card.status_code == 200
-    assert "ACC:" in card.json()["data"]["qr_payload"]
+    assert "ACC-SIG:" in card.json()["data"]["qr_payload"]
 
     upd = client.patch(f"/api/v1/students/{sid}/status", headers=h, json={"status": "inactive"})
     assert upd.status_code == 200

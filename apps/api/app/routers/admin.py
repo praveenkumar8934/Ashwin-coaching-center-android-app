@@ -13,7 +13,7 @@ from app.core.database import get_db
 from app.core.deps import AuthContext, get_auth_context, get_linked_children, require_roles, write_audit
 from app.core.exceptions import AppError
 from app.core.responses import ok
-from app.core.security import normalize_indian_phone
+from app.core.security import normalize_indian_phone, sign_student_qr
 from app.models import (
     Announcement,
     Batch,
@@ -567,7 +567,7 @@ def get_student_id_card(
             "batch_name": batch.name if batch else "Unassigned",
             "admission_date": student.admission_date.isoformat(),
             "status": student.status,
-            "qr_payload": f"ACC:{student.admission_number}:{student.id}",
+            "qr_payload": sign_student_qr(student.id, student.admission_number),
         },
         request,
     )

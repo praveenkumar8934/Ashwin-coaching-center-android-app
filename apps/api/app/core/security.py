@@ -51,6 +51,22 @@ def verify_otp_hash(phone: str, code: str, expected_hash: str) -> bool:
     return hmac.compare_digest(hash_otp(phone, code), expected_hash)
 
 
+def _student_qr_signature(student_id: str, admission_number: str) -> str:
+    settings = get_settings()
+    msg = f"qr:{student_id.strip()}:{admission_number.strip().upper()}".encode("utf-8")
+    key = settings.jwt_secret_key.encode("utf-8")
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()[:16]
+
+
+def sign_student_qr(student_id: str, admission_number: str) -> str:
+    return f"ACC-SIG:{student_id.strip()}:{_student_qr_signature(student_id, admission_number)}"
+
+
+def verify_student_qr_signature(student_id: str, admission_number: str, signature: str) -> bool:
+    expected = _student_qr_signature(student_id, admission_number)
+    return hmac.compare_digest(expected, signature.strip().lower())
+
+
 def generate_otp_code() -> str:
     return f"{secrets.randbelow(900000) + 100000}"
 

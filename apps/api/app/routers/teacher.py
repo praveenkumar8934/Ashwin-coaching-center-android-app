@@ -12,6 +12,7 @@ from app.core.database import get_db
 from app.core.deps import AuthContext, get_auth_context, get_linked_children, require_roles, write_audit
 from app.core.exceptions import AppError
 from app.core.responses import ok
+from app.core.security import verify_student_qr_signature
 from app.models import (
     Batch,
     BatchSubject,
@@ -450,9 +451,15 @@ def qr_attendance_checkin(
 ):
     raw = payload.qr_payload.strip()
     student = None
-    # Supports "ACC-STU:{student_id}:{admission_number}", "ashwin-student:{student_id}:{adm}", "ACC:{adm}:{student_id}", student_id, or plain admission_number
+    # Supports "ACC-SIG:{student_id}:{hmac}", "ACC-STU:{student_id}:{admission_number}", "ashwin-student:{student_id}:{adm}", "ACC:{adm}:{student_id}", student_id, or plain admission_number
     parts = [p.strip() for p in raw.split(":")]
-    if len(parts) >= 2 and parts[0].upper() in ("ACC-STU", "ASHWIN-STUDENT"):
+    if len(parts) >= 3 and parts[0].upper() == "ACC-SIG":
+        student = db.get(Student, parts[1])
+        if not student:
+            raise AppError(404, "STUDENT_NOT_FOUND", "No student matched this signed QR code.")
+        if not verify_student_qr_signature(student.id, student.admission_number, parts[2]):
+            raise AppError(403, "INVALID_QR_SIGNATURE", "Invalid or forged student QR signature.")
+    elif len(parts) >= 2 and parts[0].upper() in ("ACC-STU", "ASHWIN-STUDENT"):
         student = db.get(Student, parts[1])
         if not student and len(parts) >= 3 and parts[2]:
             student = db.scalar(select(Student).where(func.upper(Student.admission_number) == parts[2].upper()))

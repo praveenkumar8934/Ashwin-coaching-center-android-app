@@ -53,7 +53,7 @@ export default function StudentDigitalIdCardScreen() {
     queryFn: () => api.getStudentIdCard(studentId!),
   });
 
-  const qrCodeValue = data && studentId ? `ACC-STU:${studentId}:${data.admission_number}` : "";
+  const qrCodeValue = data?.qr_payload || (data && studentId ? `ACC-STU:${studentId}:${data.admission_number}` : "");
 
   const handleShare = async () => {
     if (!data) return;
