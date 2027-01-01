@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MessageCircle, PhoneCall } from "lucide-react-native";
-import { formatDateIST, formatPhoneDisplay } from "@coachingos/shared-utils";
+import { formatDateIST, formatPhoneDisplay, sanitizePhoneForTel } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, SkeletonBox } from "@/components/ui/Primitives";
 import { GlidingSegmentedTabs } from "@/components/ui/Motion";
@@ -40,8 +40,10 @@ export default function AdminCommunicationScreen() {
   };
 
   const openCall = (name: string, phone: string, role: string) => {
+    const dial = sanitizePhoneForTel(phone);
+    if (!dial) return;
     logMut.mutate({ recipient_name: name, recipient_phone: phone, recipient_role: role, channel: "call", message: "Phone call initiated" });
-    void Linking.openURL(`tel:${phone}`);
+    void Linking.openURL(`tel:${dial}`).catch(() => {});
   };
 
   return (

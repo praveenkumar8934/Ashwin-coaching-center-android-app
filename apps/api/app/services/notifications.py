@@ -163,7 +163,7 @@ def resolve_batch_student_and_parent_users(db: Session, batch_id: str) -> list[t
 
 def resolve_grade_student_and_parent_users(db: Session, grade_id: str) -> list[tuple[str, str, str | None]]:
     students = db.scalars(
-        select(Student).where(Student.grade_id == grade_id, Student.status == "active")
+        select(Student).where(Student.grade_name == grade_id, Student.status == "active")
     ).all()
     recipients: list[tuple[str, str, str | None]] = []
     seen: set[tuple[str, str | None]] = set()

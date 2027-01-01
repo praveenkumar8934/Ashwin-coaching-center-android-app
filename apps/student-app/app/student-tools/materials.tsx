@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Bookmark, Check, Download, ExternalLink, FileText, Video } from "lucide-react-native";
 import type { StudyMaterialItem } from "@coachingos/shared-types";
-import { formatDateIST } from "@coachingos/shared-utils";
+import { formatDateIST, isSafeHttpUrl } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { readCache, writeCache } from "@/services/storage/sqlite";
 import { Badge, Card, EmptyState, ErrorState, SkeletonBox } from "@/components/ui/Primitives";
@@ -155,7 +155,18 @@ export default function StudyMaterialsScreen() {
                       {offlineSaved.some((o) => o.id === m.id) ? "Saved" : "Offline"}
                     </Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.openBtn} onPress={() => Linking.openURL(m.resource_url)}>
+                  <TouchableOpacity
+                    style={styles.openBtn}
+                    onPress={() => {
+                      if (!isSafeHttpUrl(m.resource_url)) {
+                        Alert.alert("Invalid Link", "This resource URL cannot be opened safely.");
+                        return;
+                      }
+                      void Linking.openURL(m.resource_url).catch(() => {
+                        Alert.alert("Unable to Open", "Could not open this study material link.");
+                      });
+                    }}
+                  >
                     {m.material_type === "video" ? <Video size={14} color={colors.white} /> : <FileText size={14} color={colors.white} />}
                     <Text style={styles.openText}>Open</Text>
                     <ExternalLink size={12} color={colors.white} />

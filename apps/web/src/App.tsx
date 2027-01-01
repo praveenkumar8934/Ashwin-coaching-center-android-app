@@ -513,7 +513,7 @@ export default function App() {
             {site && site.gallery.length > 0 ? (
               site.gallery.map((g) => (
                 <div key={g.id} className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                  {g.image_url.startsWith("http") ? (
+                  {/^https?:\/\//i.test(g.image_url) ? (
                     <img src={g.image_url} alt={g.title} className="h-48 w-full object-cover" loading="lazy" decoding="async" />
                   ) : null}
                   <div className="p-5">

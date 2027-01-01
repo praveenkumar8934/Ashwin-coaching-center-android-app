@@ -29,7 +29,7 @@ import {
   Settings,
   Trash2,
 } from "lucide-react-native";
-import { formatDateIST } from "@coachingos/shared-utils";
+import { formatDateIST, isSafeHttpUrl } from "@coachingos/shared-utils";
 import type { NotificationItem } from "@coachingos/shared-types";
 import { api } from "@/services/api";
 import { navigateFromNotification } from "@/services/notifications";
@@ -330,7 +330,15 @@ export default function NotificationsScreen() {
                       {item.attachment_url ? (
                         <TouchableOpacity
                           style={[styles.attachChip, { backgroundColor: palette.secondaryLight }]}
-                          onPress={() => { void Linking.openURL(item.attachment_url!); }}
+                          onPress={() => {
+                            if (!isSafeHttpUrl(item.attachment_url)) {
+                              Alert.alert("Invalid Link", "This attachment URL cannot be opened safely.");
+                              return;
+                            }
+                            void Linking.openURL(item.attachment_url).catch(() => {
+                              Alert.alert("Unable to Open", "Could not open the attachment link.");
+                            });
+                          }}
                         >
                           <Paperclip size={12} color={palette.secondary} />
                           <Text style={[styles.attachText, { color: palette.secondary }]} numberOfLines={1}>Open Attachment</Text>

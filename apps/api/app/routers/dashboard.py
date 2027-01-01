@@ -582,7 +582,7 @@ def parent_weekly_report(
     latest_exam = db.execute(
         select(ExamResult, Exam)
         .join(Exam, Exam.id == ExamResult.exam_id)
-        .where(ExamResult.student_id == st.id, Exam.is_published.is_(True))
+        .where(ExamResult.student_id == st.id, Exam.status == "published")
         .order_by(Exam.exam_date.desc())
         .limit(1)
     ).first()
@@ -610,7 +610,13 @@ def parent_weekly_report(
             "homework_completed": int(hw_done),
             "homework_total": int(hw_total),
             "latest_exam_title": latest_exam[1].title if latest_exam else None,
-            "latest_exam_score": f"{float(latest_exam[0].marks_obtained):g}/{float(latest_exam[1].max_marks):g}" if latest_exam else None,
+            "latest_exam_score": (
+                "Absent"
+                if latest_exam and (latest_exam[0].is_absent or latest_exam[0].marks_obtained is None)
+                else f"{float(latest_exam[0].marks_obtained):g}/{float(latest_exam[1].max_marks):g}"
+            )
+            if latest_exam
+            else None,
             "pending_fee_paise": int(pending_fee),
         },
         request,

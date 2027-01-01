@@ -2,6 +2,7 @@ import { Redirect, Tabs } from "expo-router";
 import { BookOpen, CalendarCheck, LayoutDashboard, Sparkles, User } from "lucide-react-native";
 import { ExploreBatchManager } from "@/components/ExploreBatchModal";
 import { GlidingTabBar } from "@/components/ui/Motion";
+import { getDashboardRouteForRole } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { useThemeColors } from "@/hooks/useThemeColors";
 
@@ -10,6 +11,9 @@ export default function StudentTabLayout() {
   const palette = useThemeColors();
   if (!user) {
     return <Redirect href="/(auth)/login" />;
+  }
+  if (user.role_code !== "student") {
+    return <Redirect href={getDashboardRouteForRole(user.role_code) as never} />;
   }
   return (
     <>

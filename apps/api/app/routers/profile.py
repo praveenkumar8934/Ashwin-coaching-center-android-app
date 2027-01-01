@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
@@ -54,7 +55,14 @@ def update_profile(
     if payload.preferred_language is not None:
         ctx.user.preferred_language = payload.preferred_language
     if payload.avatar_url is not None:
-        ctx.user.avatar_url = payload.avatar_url.strip() or None
+        raw_avatar = payload.avatar_url.strip()
+        if raw_avatar:
+            parsed_av = urlparse(raw_avatar)
+            if parsed_av.scheme.lower() not in ("http", "https", "data"):
+                raise AppError(422, "INVALID_AVATAR_URL", "Avatar URL must use http, https, or data URI.")
+            ctx.user.avatar_url = raw_avatar
+        else:
+            ctx.user.avatar_url = None
 
     student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
     if student:
@@ -114,8 +122,6 @@ def update_profile(
 
     staff = db.scalar(select(StaffProfile).where(StaffProfile.user_id == ctx.user.id))
     if staff:
-        if payload.full_name is not None:
-            staff.full_name = ctx.user.full_name
         if payload.designation is not None and payload.designation.strip():
             staff.designation = payload.designation.strip()
 
@@ -199,7 +205,7 @@ def delete_my_account(
             select(User.id)
             .join(UserRole, UserRole.user_id == User.id)
             .join(Role, Role.id == UserRole.role_id)
-            .where(Role.code == "owner", User.is_active.is_(True), User.id != ctx.user.id)
+            .where(Role.code == "owner", User.status == "active", User.id != ctx.user.id)
         )
         if not other_owner:
             raise AppError(
@@ -219,7 +225,7 @@ def delete_my_account(
         student.status = "inactive"
     staff = db.scalar(select(StaffProfile).where(StaffProfile.user_id == ctx.user.id))
     if staff:
-        staff.is_active = False
+        staff.status = "inactive"
 
     write_audit(
         db,
@@ -231,7 +237,7 @@ def delete_my_account(
         request=request,
     )
 
-    ctx.user.is_active = False
+    ctx.user.status = "deactivated"
     ctx.user.full_name = "Deleted User"
     ctx.user.email = f"deleted-{ctx.user.id}@deleted.local"
     ctx.user.phone = f"del-{ctx.user.id[:16]}"

@@ -656,13 +656,23 @@ def answer_doubt(
     d = db.get(StudentDoubt, doubt_id)
     if not d:
         raise AppError(404, "DOUBT_NOT_FOUND", "Doubt not found.")
+    st = db.get(Student, d.student_id)
+    if ctx.role_code == "teacher":
+        if not st or not st.batch_id or st.batch_id not in _teacher_batch_ids(db, ctx.user.id):
+            raise AppError(403, "BATCH_ACCESS_DENIED", "You can only answer doubts from students in your assigned batches.")
     d.answer = payload.answer.strip()
     if payload.answer_attachment_url is not None:
-        d.answer_attachment_url = payload.answer_attachment_url.strip() or None
+        clean_ans_url = payload.answer_attachment_url.strip()
+        if clean_ans_url:
+            parsed_ans = urlparse(clean_ans_url)
+            if parsed_ans.scheme.lower() not in ("http", "https") or not parsed_ans.netloc:
+                raise AppError(422, "INVALID_URL", "Attachment URL must be a valid http or https link.")
+            d.answer_attachment_url = clean_ans_url
+        else:
+            d.answer_attachment_url = None
     d.answered_by_name = ctx.user.full_name
     d.status = "answered"
 
-    st = db.get(Student, d.student_id)
     if st and st.user_id:
         dispatch_notifications(
             db,

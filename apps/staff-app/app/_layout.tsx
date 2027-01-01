@@ -51,7 +51,7 @@ export default function RootLayout() {
       });
       if (res.success) setLocked(false);
     } catch {
-      setLocked(false);
+      // Fail closed: keep the lock screen active so authentication cannot be bypassed on error.
     }
   };
 
@@ -68,12 +68,14 @@ export default function RootLayout() {
         if (mounted) {
           setLocale(savedLocale);
           setThemeMode(savedTheme);
+          if (refresh && bioOn) {
+            setLocked(true);
+          }
         }
 
         if (refresh) {
           await api.refreshSession();
           if (mounted && bioOn) {
-            setLocked(true);
             void promptBiometricUnlock();
           }
         }

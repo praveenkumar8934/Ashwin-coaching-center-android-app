@@ -79,7 +79,7 @@ def _try_solve_math(text: str) -> str | None:
 def _build_student_context(db: Session, student: Student) -> dict[str, Any]:
     batch = db.get(Batch, student.batch_id) if student.batch_id else None
     today = date.today()
-    day_of_week = today.weekday()
+    day_of_week = today.isoweekday()
 
     att_rows = db.scalars(
         select(StudentAttendance).where(StudentAttendance.student_id == student.id)
@@ -98,7 +98,7 @@ def _build_student_context(db: Session, student: Student) -> dict[str, Any]:
         ).all()
         sub_ids = set(
             db.scalars(
-                select(HomeworkSubmission.assignment_id).where(
+                select(HomeworkSubmission.homework_id).where(
                     HomeworkSubmission.student_id == student.id
                 )
             ).all()
@@ -143,7 +143,7 @@ def _build_student_context(db: Session, student: Student) -> dict[str, Any]:
         recent_results.append(
             {
                 "title": ex.title,
-                "marks": float(er.marks_obtained),
+                "marks": 0.0 if er.is_absent or er.marks_obtained is None else float(er.marks_obtained),
                 "max_marks": float(ex.max_marks),
             }
         )

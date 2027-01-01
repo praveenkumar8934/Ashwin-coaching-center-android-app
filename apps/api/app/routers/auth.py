@@ -731,7 +731,12 @@ def _as_utc(dt: datetime) -> datetime:
 
 
 @router.post("/otp/request")
-def request_otp(payload: OtpRequestPayload, request: Request, db: Session = Depends(get_db)):
+def request_otp(
+    payload: OtpRequestPayload,
+    request: Request,
+    _: None = Depends(rate_limit("auth_otp", 10, 300)),
+    db: Session = Depends(get_db),
+):
     settings = get_settings()
     phone = normalize_indian_phone(payload.phone)
     if not phone:
@@ -772,7 +777,8 @@ def request_otp(payload: OtpRequestPayload, request: Request, db: Session = Depe
     db.commit()
 
     # In production, plug SMS/WhatsApp provider (MSG91 / Gupshup / Meta Cloud API) here.
-    logger.warning("[OTP DISPATCH] %s -> %s", phone, code)
+    if settings.is_dev:
+        logger.warning("[OTP DISPATCH] %s -> %s", phone, code)
 
     data: dict = {
         "phone": phone,
@@ -893,15 +899,23 @@ def refresh_tokens(payload: RefreshPayload, request: Request, db: Session = Depe
 @router.post("/logout")
 def logout(payload: LogoutPayload, request: Request, db: Session = Depends(get_db)):
     now = datetime.now(UTC)
+    session_user_id: str | None = None
     if payload.refresh_token:
         rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(payload.refresh_token)))
         if rt:
             session = db.get(AuthSession, rt.session_id)
-            if session and session.revoked_at is None:
-                session.revoked_at = now
-                session.revoked_reason = "user_logout"
-    if payload.push_token:
-        pt = db.scalar(select(DevicePushToken).where(DevicePushToken.expo_push_token == payload.push_token))
+            if session:
+                session_user_id = session.user_id
+                if session.revoked_at is None:
+                    session.revoked_at = now
+                    session.revoked_reason = "user_logout"
+    if payload.push_token and session_user_id:
+        pt = db.scalar(
+            select(DevicePushToken).where(
+                DevicePushToken.expo_push_token == payload.push_token,
+                DevicePushToken.user_id == session_user_id,
+            )
+        )
         if pt:
             pt.is_active = False
     db.commit()

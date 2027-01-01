@@ -108,19 +108,28 @@ export async function listPendingAttendanceDrafts(): Promise<PendingAttendanceDr
     created_at: string;
   }>("SELECT * FROM pending_attendance_sync ORDER BY created_at DESC");
 
-  return rows.map((r) => ({
-    id: r.id,
-    client_mutation_id: r.client_mutation_id,
-    batch_id: r.batch_id,
-    batch_name: r.batch_name,
-    attendance_date: r.attendance_date,
-    records: JSON.parse(r.records_json) as Array<{ student_id: string; status: AttendanceStatus }>,
-    base_version: r.base_version,
-    status: r.status,
-    attempts: r.attempts,
-    last_error: r.last_error,
-    created_at: r.created_at,
-  }));
+  return rows.map((r) => {
+    let records: Array<{ student_id: string; status: AttendanceStatus }> = [];
+    try {
+      const parsed = JSON.parse(r.records_json);
+      if (Array.isArray(parsed)) records = parsed as Array<{ student_id: string; status: AttendanceStatus }>;
+    } catch {
+      records = [];
+    }
+    return {
+      id: r.id,
+      client_mutation_id: r.client_mutation_id,
+      batch_id: r.batch_id,
+      batch_name: r.batch_name,
+      attendance_date: r.attendance_date,
+      records,
+      base_version: r.base_version,
+      status: r.status,
+      attempts: r.attempts,
+      last_error: r.last_error,
+      created_at: r.created_at,
+    };
+  });
 }
 
 export async function removePendingAttendanceDraft(id: string): Promise<void> {

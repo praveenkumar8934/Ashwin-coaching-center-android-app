@@ -4,6 +4,7 @@ import csv
 import io
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,14 +13,17 @@ from sqlalchemy.orm import Session
 
 from app.core.cache import rate_limit
 from app.core.database import get_db
-from app.core.deps import AuthContext, require_roles, write_audit
+from app.core.deps import AuthContext, get_linked_children, require_roles, write_audit
 from app.core.exceptions import AppError
+from app.core.ids import new_uuid7
 from app.core.responses import ok
 from app.core.security import hash_password, normalize_indian_phone
 from app.models import (
     AcademicEvent,
     AuditLog,
+    AuthSession,
     Batch,
+    BatchSubject,
     CommunicationLog,
     Enquiry,
     Exam,
@@ -413,7 +417,7 @@ def attendance_shortage_report(
     ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
     db: Session = Depends(get_db),
 ):
-    rows = db.execute(
+    stmt = (
         select(
             Student.id,
             Student.full_name,
@@ -424,7 +428,17 @@ def attendance_shortage_report(
         )
         .join(StudentAttendance, StudentAttendance.student_id == Student.id)
         .where(Student.status == "active")
-        .group_by(Student.id, Student.full_name, Student.admission_number, Student.grade_name)
+    )
+    if ctx.role_code == "teacher":
+        staff = db.scalar(select(StaffProfile).where(StaffProfile.user_id == ctx.user.id))
+        b1 = list(db.scalars(select(Batch.id).where(Batch.primary_teacher_id == staff.id)).all()) if staff else []
+        b2 = list(db.scalars(select(BatchSubject.batch_id).where(BatchSubject.teacher_staff_id == staff.id)).all()) if staff else []
+        teacher_bids = list(set(b1 + b2))
+        if not teacher_bids:
+            return ok([], request)
+        stmt = stmt.where(Student.batch_id.in_(teacher_bids))
+    rows = db.execute(
+        stmt.group_by(Student.id, Student.full_name, Student.admission_number, Student.grade_name)
     ).all()
     shortage = []
     for sid, full_name, adm_no, grade_name, total, present in rows:
@@ -462,6 +476,8 @@ def notify_absent_parents(
             continue
         guardians = db.scalars(select(Guardian).join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id).where(StudentGuardian.student_id == st.id)).all()
         for g in guardians:
+            if not g.user_id:
+                continue
             db.add(Notification(user_id=g.user_id, title="Absence Alert", body=f"{st.full_name} was marked absent today ({today.isoformat()}).", category="attendance", severity="warning", entity_type="student", entity_id=st.id))
             notified += 1
     db.commit()
@@ -722,7 +738,13 @@ def create_gallery_item(
     ctx: AuthContext = Depends(require_roles("owner", "admin")),
     db: Session = Depends(get_db),
 ):
-    g = GalleryItem(title=payload.title.strip(), category=payload.category, image_url=payload.image_url.strip(), caption=payload.caption.strip())
+    clean_url = payload.image_url.strip()
+    parsed = urlparse(clean_url)
+    if parsed.scheme and parsed.scheme.lower() not in ("http", "https"):
+        raise AppError(422, "INVALID_URL", "Image URL must be an http, https, or relative path.")
+    if not parsed.scheme and not clean_url.startswith("/"):
+        raise AppError(422, "INVALID_URL", "Image URL must be an http, https, or relative path.")
+    g = GalleryItem(title=payload.title.strip(), category=payload.category, image_url=clean_url, caption=payload.caption.strip())
     db.add(g)
     db.commit()
     return ok({"id": g.id}, request)
@@ -820,7 +842,21 @@ def update_user_access_status(
     u = db.get(User, user_id)
     if not u:
         raise AppError(404, "USER_NOT_FOUND", "User not found.")
+    if u.id == ctx.user.id and payload.status != "active":
+        raise AppError(400, "CANNOT_DEACTIVATE_SELF", "You cannot suspend or deactivate your own account.")
+    target_is_owner = db.scalar(
+        select(UserRole.id)
+        .join(Role, Role.id == UserRole.role_id)
+        .where(UserRole.user_id == u.id, UserRole.is_active.is_(True), Role.code == "owner")
+    )
+    if target_is_owner and ctx.role_code != "owner":
+        raise AppError(403, "PERMISSION_DENIED", "Only an owner can modify another owner's status.")
     u.status = payload.status
+    if payload.status != "active":
+        now = datetime.now(UTC)
+        for sess in db.scalars(select(AuthSession).where(AuthSession.user_id == u.id, AuthSession.revoked_at.is_(None))).all():
+            sess.revoked_at = now
+            sess.revoked_reason = f"account_{payload.status}"
     write_audit(db, action="user.access_updated", entity_type="user", entity_id=u.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"status": payload.status})
     db.commit()
     return ok({"id": u.id, "status": u.status}, request)
@@ -979,10 +1015,19 @@ def book_ptm_slot(
     slot = db.get(PtmSlot, slot_id)
     if not slot:
         raise AppError(404, "SLOT_NOT_FOUND", "PTM slot not found.")
+    student = db.get(Student, payload.student_id)
+    if not student:
+        raise AppError(404, "STUDENT_NOT_FOUND", "Student not found.")
+    if ctx.role_code == "student" and student.user_id != ctx.user.id:
+        raise AppError(403, "PERMISSION_DENIED", "You can only book PTM slots for yourself.")
+    if ctx.role_code == "parent":
+        allowed = {c["id"] for c in get_linked_children(db, ctx.user.id)}
+        if student.id not in allowed:
+            raise AppError(403, "CHILD_ACCESS_DENIED", "You can only book PTM slots for your linked children.")
     if slot.status == "booked":
         raise AppError(409, "SLOT_BOOKED", "This PTM slot is already booked.")
     slot.booked_by_user_id = ctx.user.id
-    slot.booked_student_id = payload.student_id
+    slot.booked_student_id = student.id
     slot.status = "booked"
     db.commit()
     return ok({"id": slot.id, "status": slot.status}, request)
@@ -994,10 +1039,15 @@ def get_teacher_payroll(
     ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
     db: Session = Depends(get_db),
 ):
-    teachers = db.scalars(select(StaffProfile).where(StaffProfile.status == "active").order_by(StaffProfile.full_name.asc())).all()
+    teachers = db.execute(
+        select(StaffProfile, User)
+        .join(User, User.id == StaffProfile.user_id)
+        .where(StaffProfile.status == "active")
+        .order_by(User.full_name.asc())
+    ).all()
     first_day = date.today().replace(day=1)
     items = []
-    for t in teachers:
+    for t, u in teachers:
         att = db.scalars(
             select(TeacherAttendance).where(
                 TeacherAttendance.teacher_staff_id == t.id,
@@ -1013,7 +1063,7 @@ def get_teacher_payroll(
         items.append(
             {
                 "teacher_staff_id": t.id,
-                "full_name": t.full_name,
+                "full_name": u.full_name,
                 "designation": t.designation,
                 "present_days": present,
                 "absent_days": absent,
@@ -1105,13 +1155,10 @@ def create_fee_installments(
         amt = per_inst + (rem if idx == 0 else 0)
         due = payload.first_due_date + timedelta(days=30 * idx)
         inv = FeeInvoice(
-            invoice_number=f"INST-{new_uuid7()[:8].upper()}",
+            invoice_number=f"INST-{new_uuid7().replace('-', '')[-8:].upper()}-{idx + 1}",
             student_id=st.id,
             period_label=f"{payload.title_prefix.strip()} ({idx + 1}/{payload.num_installments})",
             due_date=due,
-            subtotal_paise=amt,
-            discount_paise=0,
-            late_fee_paise=0,
             total_paise=amt,
             paid_paise=0,
             balance_paise=amt,

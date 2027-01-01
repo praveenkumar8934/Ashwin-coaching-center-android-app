@@ -3,7 +3,7 @@ import { Alert, KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Phone, Plus } from "lucide-react-native";
-import { formatPhoneDisplay } from "@coachingos/shared-utils";
+import { formatPhoneDisplay, sanitizePhoneForTel } from "@coachingos/shared-utils";
 import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
@@ -63,7 +63,16 @@ export default function ParentLeaveAndSupportScreen() {
             <Text style={[styles.supTitle, { color: palette.textPrimary }]}>Contact Ashwin Coaching Center</Text>
             <Text style={[styles.supPhone, { color: palette.textSecondary }]}>{formatPhoneDisplay(supportPhone)}</Text>
           </View>
-          <TouchableOpacity style={[styles.callBtn, { backgroundColor: palette.success }]} onPress={() => Linking.openURL(`tel:${supportPhone}`)}>
+          <TouchableOpacity
+            style={[styles.callBtn, { backgroundColor: palette.success }]}
+            onPress={() => {
+              const dial = sanitizePhoneForTel(supportPhone);
+              if (!dial) return;
+              void Linking.openURL(`tel:${dial}`).catch(() => {
+                Alert.alert("Unable to Call", "Could not open the phone dialer.");
+              });
+            }}
+          >
             <Phone size={16} color={colors.white} />
             <Text style={styles.callText}>Call</Text>
           </TouchableOpacity>

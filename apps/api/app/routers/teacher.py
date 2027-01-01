@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from app.core.deps import AuthContext, get_auth_context, get_linked_children, re
 from app.core.exceptions import AppError
 from app.core.responses import ok
 from app.core.security import verify_student_qr_signature
+from app.services.notifications import dispatch_notifications
 from app.models import (
     Batch,
     BatchSubject,
@@ -477,8 +478,11 @@ def qr_attendance_checkin(
         raise AppError(400, "STUDENT_INACTIVE", f"{student.full_name} ({student.admission_number}) is {student.status}, not active.")
     if not student.batch_id:
         raise AppError(400, "NO_BATCH", f"{student.full_name} is not assigned to a batch yet.")
+    if ctx.role_code == "teacher":
+        _assert_batch_teacher_or_admin(db, ctx, student.batch_id)
 
     today = date.today()
+    now = datetime.now(UTC)
     existing = db.scalar(
         select(StudentAttendance).where(
             StudentAttendance.batch_id == student.batch_id,
@@ -488,9 +492,9 @@ def qr_attendance_checkin(
     )
     if existing:
         existing.status = "present"
-        existing.remarks = "QR Check-in"
-        existing.marked_by_user_id = ctx.user.id
-        existing.marked_at = datetime.now(UTC)
+        existing.marked_by = ctx.user.id
+        existing.version += 1
+        existing.updated_at = now
     else:
         db.add(
             StudentAttendance(
@@ -498,8 +502,9 @@ def qr_attendance_checkin(
                 student_id=student.id,
                 attendance_date=today,
                 status="present",
-                remarks="QR Check-in",
-                marked_by_user_id=ctx.user.id,
+                marked_by=ctx.user.id,
+                version=1,
+                updated_at=now,
             )
         )
 
@@ -507,7 +512,11 @@ def qr_attendance_checkin(
         db.scalars(
             select(Guardian.user_id)
             .join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id)
-            .where(StudentGuardian.student_id == student.id)
+            .where(
+                StudentGuardian.student_id == student.id,
+                StudentGuardian.is_active.is_(True),
+                Guardian.user_id.is_not(None),
+            )
         ).all()
     )
     if parent_ids:

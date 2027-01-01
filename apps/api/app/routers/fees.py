@@ -4,13 +4,14 @@ import base64
 import hashlib
 import hmac
 import json
+import urllib.error
 import urllib.request
 from datetime import UTC, date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -103,11 +104,13 @@ def _issue_receipt_and_apply_invoice(
     payment: Payment,
     invoice: FeeInvoice,
     student: Student,
+    apply_invoice_update: bool = True,
 ) -> Receipt:
-    invoice.paid_paise += payment.amount_paise
-    invoice.balance_paise = max(0, invoice.total_paise - invoice.paid_paise)
-    invoice.status = "paid" if invoice.balance_paise == 0 else "partially_paid"
-    invoice.version += 1
+    if apply_invoice_update:
+        invoice.paid_paise += payment.amount_paise
+        invoice.balance_paise = max(0, invoice.total_paise - invoice.paid_paise)
+        invoice.status = "paid" if invoice.balance_paise == 0 else "partially_paid"
+        invoice.version += 1
 
     inst = db.get(InstituteProfile, 1)
     batch = db.get(Batch, student.batch_id) if student.batch_id else None
@@ -310,11 +313,30 @@ def collect_offline_payment(
         return ok(existing_idem.response_json, request)
 
     student = db.get(Student, payload.student_id)
-    invoice = db.get(FeeInvoice, payload.invoice_id)
+    invoice = db.scalar(select(FeeInvoice).where(FeeInvoice.id == payload.invoice_id).with_for_update())
     if not student or not invoice or invoice.student_id != student.id:
         raise AppError(404, "INVOICE_NOT_FOUND", "Invoice not found for this student.")
     if payload.amount_paise > invoice.balance_paise:
         raise AppError(400, "AMOUNT_EXCEEDS_BALANCE", f"Amount exceeds remaining balance of ₹{invoice.balance_paise / 100:,.2f}.")
+
+    expected_version = invoice.version
+    updated_inv = db.execute(
+        update(FeeInvoice)
+        .where(
+            FeeInvoice.id == invoice.id,
+            FeeInvoice.version == expected_version,
+            FeeInvoice.balance_paise >= payload.amount_paise,
+        )
+        .values(
+            paid_paise=FeeInvoice.paid_paise + payload.amount_paise,
+            balance_paise=FeeInvoice.balance_paise - payload.amount_paise,
+            version=expected_version + 1,
+        )
+    )
+    if updated_inv.rowcount == 0:
+        raise AppError(409, "CONCURRENT_PAYMENT_CONFLICT", "Invoice balance changed concurrently. Please retry.")
+    db.refresh(invoice)
+    invoice.status = "paid" if invoice.balance_paise == 0 else "partially_paid"
 
     pay = Payment(
         payment_reference=_next_code(db, Payment, Payment.payment_reference, "PAY"),
@@ -329,7 +351,14 @@ def collect_offline_payment(
     db.add(pay)
     db.flush()
 
-    receipt = _issue_receipt_and_apply_invoice(db, payment=pay, invoice=invoice, student=student)
+    # Balance and paid_paise were already atomically updated above; issue receipt & notify.
+    receipt = _issue_receipt_and_apply_invoice(
+        db,
+        payment=pay,
+        invoice=invoice,
+        student=student,
+        apply_invoice_update=False,
+    )
     db.flush()
 
     res_payload = {
@@ -383,9 +412,12 @@ def create_online_order(
             },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            rzp_order = json.loads(resp.read().decode("utf-8"))
-        provider_order_id = rzp_order["id"]
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                rzp_order = json.loads(resp.read().decode("utf-8"))
+            provider_order_id = rzp_order["id"]
+        except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as exc:
+            raise AppError(502, "PAYMENT_GATEWAY_ERROR", "Unable to create payment order with gateway right now.") from exc
         mode = "live_or_rzp_test"
         key_id = settings.razorpay_key_id
     elif settings.is_dev:
@@ -473,9 +505,24 @@ def verify_online_order(
     if not invoice:
         raise AppError(404, "INVOICE_NOT_FOUND", "Linked invoice missing.")
 
-    pay.status = "captured"
-    pay.provider_payment_id = payload.provider_payment_id
-    pay.paid_at = datetime.now(UTC)
+    now = datetime.now(UTC)
+    claim = db.execute(
+        update(Payment)
+        .where(Payment.id == pay.id, Payment.status != "captured")
+        .values(status="captured", provider_payment_id=payload.provider_payment_id, paid_at=now)
+    )
+    if claim.rowcount == 0:
+        existing_receipt = db.scalar(select(Receipt).where(Receipt.payment_id == pay.id))
+        return ok(
+            {
+                "verified": True,
+                "payment_id": pay.id,
+                "receipt_id": existing_receipt.id if existing_receipt else None,
+                "receipt_number": existing_receipt.receipt_number if existing_receipt else None,
+            },
+            request,
+        )
+    db.refresh(pay)
 
     receipt = _issue_receipt_and_apply_invoice(db, payment=pay, invoice=invoice, student=student)
     write_audit(db, action="fee.online_payment_verified", entity_type="payment", entity_id=pay.id, actor=ctx.user, actor_role=ctx.role_code, request=request, after_json={"receipt_number": receipt.receipt_number, "amount_paise": pay.amount_paise})
@@ -511,7 +558,10 @@ async def razorpay_webhook(
     if not hmac.compare_digest(expected, x_razorpay_signature):
         raise AppError(401, "WEBHOOK_SIGNATURE_INVALID", "Invalid Razorpay webhook signature.")
 
-    event = json.loads(raw_body.decode("utf-8"))
+    try:
+        event = json.loads(raw_body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise AppError(400, "INVALID_WEBHOOK_PAYLOAD", "Invalid webhook JSON payload.") from exc
     if event.get("event") == "payment.captured":
         ent = event.get("payload", {}).get("payment", {}).get("entity", {})
         order_id = ent.get("order_id")
@@ -521,11 +571,15 @@ async def razorpay_webhook(
             student = db.get(Student, pay.student_id)
             invoice = db.get(FeeInvoice, pay.invoice_id) if pay.invoice_id else None
             if student and invoice:
-                pay.status = "captured"
-                pay.provider_payment_id = payment_id
-                pay.paid_at = datetime.now(UTC)
-                _issue_receipt_and_apply_invoice(db, payment=pay, invoice=invoice, student=student)
-                db.commit()
+                claim = db.execute(
+                    update(Payment)
+                    .where(Payment.id == pay.id, Payment.status != "captured")
+                    .values(status="captured", provider_payment_id=payment_id, paid_at=datetime.now(UTC))
+                )
+                if claim.rowcount == 1:
+                    db.refresh(pay)
+                    _issue_receipt_and_apply_invoice(db, payment=pay, invoice=invoice, student=student)
+                    db.commit()
 
     return ok({"received": True}, request)
 
@@ -708,8 +762,9 @@ def apply_coupon_to_invoice(
     if discount <= 0:
         raise AppError(400, "NO_DISCOUNT", "No discount applicable to this invoice.")
 
-    inv.discount_paise += discount
+    inv.total_paise = max(inv.paid_paise, inv.total_paise - discount)
     inv.balance_paise = max(0, inv.balance_paise - discount)
+    inv.version += 1
     if inv.balance_paise == 0:
         inv.status = "paid"
     coupon.used_count += 1

@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, time
 from math import ceil
 from typing import Literal
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -1133,6 +1134,13 @@ def create_announcement(
 ):
     from app.services.notifications import dispatch_notifications, resolve_audience_users
 
+    clean_att_url: str | None = None
+    if payload.attachment_url and payload.attachment_url.strip():
+        clean_att_url = payload.attachment_url.strip()
+        parsed_att = urlparse(clean_att_url)
+        if parsed_att.scheme.lower() not in ("http", "https") or not parsed_att.netloc:
+            raise AppError(422, "INVALID_URL", "Attachment URL must be a valid http or https link.")
+
     ann = Announcement(title=payload.title.strip(), body=payload.body.strip(), priority=payload.priority, published_at=datetime.now(UTC))
     db.add(ann)
     db.flush()
@@ -1150,7 +1158,7 @@ def create_announcement(
         sender_role=ctx.role_code,
         entity_type="announcement",
         entity_id=ann.id,
-        attachment_url=payload.attachment_url.strip() if payload.attachment_url else None,
+        attachment_url=clean_att_url,
         background_tasks=background_tasks,
     )
     write_audit(db, action="announcement.published", entity_type="announcement", entity_id=ann.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
@@ -1170,6 +1178,20 @@ def list_leaves(
         .join(User, User.id == LeaveRequest.applicant_user_id)
         .outerjoin(Student, Student.id == LeaveRequest.student_id)
     )
+    if ctx.role_code == "teacher":
+        staff = db.scalar(select(StaffProfile).where(StaffProfile.user_id == ctx.user.id))
+        b1 = list(db.scalars(select(Batch.id).where(Batch.primary_teacher_id == staff.id)).all()) if staff else []
+        b2 = list(db.scalars(select(BatchSubject.batch_id).where(BatchSubject.teacher_staff_id == staff.id)).all()) if staff else []
+        teacher_bids = list(set(b1 + b2))
+        if teacher_bids:
+            stmt = stmt.where(
+                or_(
+                    LeaveRequest.applicant_user_id == ctx.user.id,
+                    Student.batch_id.in_(teacher_bids),
+                )
+            )
+        else:
+            stmt = stmt.where(LeaveRequest.applicant_user_id == ctx.user.id)
     if status and status != "all":
         stmt = stmt.where(LeaveRequest.status == status)
     rows = db.execute(stmt.order_by(LeaveRequest.created_at.desc()).limit(50)).all()

@@ -1,10 +1,19 @@
-import { Tabs } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
 import { BookOpen, CalendarCheck, LayoutDashboard, User } from "lucide-react-native";
 import { GlidingTabBar } from "@/components/ui/Motion";
+import { getDashboardRouteForRole } from "@/services/api";
+import { useAuthStore } from "@/store/authStore";
 import { useThemeColors } from "@/hooks/useThemeColors";
 
 export default function ParentTabLayout() {
+  const user = useAuthStore((s) => s.user);
   const palette = useThemeColors();
+  if (!user) {
+    return <Redirect href="/(auth)/login" />;
+  }
+  if (user.role_code !== "parent") {
+    return <Redirect href={getDashboardRouteForRole(user.role_code) as never} />;
+  }
   return (
     <Tabs
       tabBar={(props) => <GlidingTabBar {...props} />}

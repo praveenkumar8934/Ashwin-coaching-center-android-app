@@ -72,3 +72,25 @@ export function makeIdempotencyKey(prefix = "mut"): string {
   const rand = Math.random().toString(36).slice(2, 12);
   return `${prefix}_${Date.now()}_${rand}`;
 }
+
+/**
+ * Validate that a URL is an explicit http: or https: URL before passing it to Linking/browser APIs.
+ */
+export function isSafeHttpUrl(raw: string | null | undefined): raw is string {
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Strip non-dialable characters from a phone string before constructing a tel: URI.
+ */
+export function sanitizePhoneForTel(raw: string | null | undefined): string {
+  if (!raw) return "";
+  const cleaned = raw.trim().replace(/[^\d+]/g, "");
+  return cleaned.startsWith("+") ? `+${cleaned.slice(1).replace(/\+/g, "")}` : cleaned.replace(/\+/g, "");
+}

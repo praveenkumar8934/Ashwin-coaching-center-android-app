@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.cache import rate_limit
 from app.core.database import get_db
-from app.core.deps import AuthContext, get_auth_context, require_roles, write_audit
+from app.core.deps import AuthContext, get_auth_context, get_linked_children, require_roles, write_audit
 from app.core.exceptions import AppError
 from app.core.responses import ok
 from app.models import (
@@ -252,6 +253,16 @@ def get_quiz_questions(
         st = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
         if not st or st.batch_id != quiz.batch_id:
             raise AppError(403, "PERMISSION_DENIED", "Quiz is not assigned to your batch.")
+    elif ctx.role_code == "parent":
+        child_ids = [c["id"] for c in get_linked_children(db, ctx.user.id)]
+        if not child_ids or not db.scalar(
+            select(Student.id).where(Student.id.in_(child_ids), Student.batch_id == quiz.batch_id)
+        ):
+            raise AppError(403, "CHILD_ACCESS_DENIED", "Quiz is not assigned to your linked children's batch.")
+    if ctx.role_code == "student":
+        st = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+        if not st or st.batch_id != quiz.batch_id:
+            raise AppError(403, "PERMISSION_DENIED", "Quiz is not assigned to your batch.")
 
     questions = db.scalars(select(QuizQuestion).where(QuizQuestion.quiz_id == quiz.id)).all()
     return ok(
@@ -355,6 +366,16 @@ def get_quiz_leaderboard(
     quiz = db.get(PracticeQuiz, quiz_id)
     if not quiz:
         raise AppError(404, "QUIZ_NOT_FOUND", "Quiz not found.")
+    if ctx.role_code == "student":
+        st = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+        if not st or st.batch_id != quiz.batch_id:
+            raise AppError(403, "PERMISSION_DENIED", "Quiz is not assigned to your batch.")
+    elif ctx.role_code == "parent":
+        child_ids = [c["id"] for c in get_linked_children(db, ctx.user.id)]
+        if not child_ids or not db.scalar(
+            select(Student.id).where(Student.id.in_(child_ids), Student.batch_id == quiz.batch_id)
+        ):
+            raise AppError(403, "CHILD_ACCESS_DENIED", "Quiz is not assigned to your linked children's batch.")
     rows = db.execute(
         select(QuizAttempt, Student)
         .join(Student, Student.id == QuizAttempt.student_id)
@@ -429,11 +450,17 @@ def create_doubt(
     student = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
     if not student:
         raise AppError(404, "STUDENT_PROFILE_MISSING", "Student profile not found.")
+    clean_att_url: str | None = None
+    if payload.attachment_url and payload.attachment_url.strip():
+        clean_att_url = payload.attachment_url.strip()
+        parsed_att = urlparse(clean_att_url)
+        if parsed_att.scheme.lower() not in ("http", "https") or not parsed_att.netloc:
+            raise AppError(422, "INVALID_URL", "Attachment URL must be a valid http or https link.")
     d = StudentDoubt(
         student_id=student.id,
         subject_name=payload.subject_name.strip(),
         question=payload.question.strip(),
-        attachment_url=payload.attachment_url.strip() if payload.attachment_url else None,
+        attachment_url=clean_att_url,
         status="open",
     )
     db.add(d)
@@ -676,8 +703,16 @@ def create_flashcard(
     ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
     db: Session = Depends(get_db),
 ):
+    batch = db.get(Batch, payload.batch_id)
+    if not batch:
+        raise AppError(404, "BATCH_NOT_FOUND", "Batch not found.")
+    if ctx.role_code == "teacher":
+        from app.routers.staff_advanced import _teacher_batch_ids
+
+        if batch.id not in _teacher_batch_ids(db, ctx.user.id):
+            raise AppError(403, "BATCH_ACCESS_DENIED", "You can only create flashcards for assigned batches.")
     fc = Flashcard(
-        batch_id=payload.batch_id,
+        batch_id=batch.id,
         subject_name=payload.subject_name.strip(),
         front_text=payload.front_text.strip(),
         back_text=payload.back_text.strip(),
@@ -699,7 +734,7 @@ def get_student_report_card(
     rows = db.execute(
         select(ExamResult, Exam)
         .join(Exam, Exam.id == ExamResult.exam_id)
-        .where(ExamResult.student_id == student.id, Exam.is_published.is_(True))
+        .where(ExamResult.student_id == student.id, Exam.status == "published")
         .order_by(Exam.exam_date.desc())
     ).all()
 
