@@ -200,53 +200,18 @@ def _build_student_context(db: Session, student: Student) -> dict[str, Any]:
 
 
 _OPENROUTER_PRIORITY_FREE = [
-    "google/gemma-4-31b-it:free",
-    "google/gemma-4-26b-a4b-it:free",
     "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "nvidia/nemotron-3.5-lightning:free",
-    "z-ai/glm-5.3:free",
-    "prime-intellect/intellect-4:free",
-    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-    "liquid/lfm-3-1.7b:free",
     "openrouter/free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "google/gemma-3-27b-it:free",
+    "meta-llama/llama-3.3-70b-instruct:free",
 ]
 
-_free_models_cache: tuple[float, list[str]] = (0.0, [])
 _rate_limited_until: dict[str, float] = {}
 
 
 def _get_openrouter_free_models() -> list[str]:
-    global _free_models_cache
-    now = time.time()
-    cached_at, cached_list = _free_models_cache
-    if cached_list and (now - cached_at) < 900:
-        return cached_list
-
-    discovered: list[str] = []
-    try:
-        req = urllib.request.Request(
-            "https://openrouter.ai/api/v1/models",
-            headers={"User-Agent": "CoachingOS/1.0"},
-        )
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            items = json.loads(resp.read().decode("utf-8")).get("data", [])
-            discovered = [
-                m["id"]
-                for m in items
-                if isinstance(m.get("id"), str)
-                and m["id"].endswith(":free")
-                and not m["id"].startswith("~")
-            ]
-    except Exception:
-        discovered = []
-
-    merged: list[str] = []
-    for mid in [*_OPENROUTER_PRIORITY_FREE, *discovered]:
-        if mid not in merged:
-            merged.append(mid)
-
-    _free_models_cache = (now, merged)
-    return merged
+    return list(_OPENROUTER_PRIORITY_FREE)
 
 
 def _call_openrouter(
@@ -274,7 +239,7 @@ def _call_openrouter(
     if not candidates:
         candidates = models
 
-    for model_id in candidates[:3]:
+    for model_id in candidates[:2]:
         payload = json.dumps(
             {
                 "model": model_id,
@@ -295,7 +260,7 @@ def _call_openrouter(
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=6) as resp:
+            with urllib.request.urlopen(req, timeout=7) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 content = (
                     data.get("choices", [{}])[0]
