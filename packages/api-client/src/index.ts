@@ -790,7 +790,7 @@ export function createCoachingApiClient(config: ApiClientConfig) {
 
     qrAttendanceCheckin: (qrPayload: string) =>
       unwrap<{ student_id: string; student_name: string; admission_number: string; status: string; attendance_date: string }>(
-        client.post("/api/v1/attendance/qr-checkin", { qr_payload: qrPayload })
+        client.post("/api/v1/attendance/qr-checkin", { qr_payload: qrPayload }, { timeout: 8000 })
       ),
     deleteMyAccount: () => unwrap<{ deleted: boolean }>(client.delete("/api/v1/profile/me")),
     uploadFile: (formData: FormData, folder = "doubts") => {

@@ -1,35 +1,49 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, Vibration, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { Flashlight, QrCode, X } from "lucide-react-native";
+import { AlertCircle, CheckCircle2, Flashlight, QrCode, X } from "lucide-react-native";
 import { colors, radii } from "@/theme/tokens";
+
+export type QrScanResult = { ok: boolean; text: string; id: number } | null;
 
 type Props = {
   visible: boolean;
   onClose: () => void;
   onScanned: (payload: string) => void;
   isSubmitting?: boolean;
+  lastResult?: QrScanResult;
 };
 
-export function QrAttendanceScannerModal({ visible, onClose, onScanned, isSubmitting }: Props) {
+export function QrAttendanceScannerModal({ visible, onClose, onScanned, isSubmitting, lastResult }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [lastScanned, setLastScanned] = useState<string>("");
   const lastScanRef = useRef<{ value: string; time: number }>({ value: "", time: 0 });
 
   useEffect(() => {
-    if (visible && permission && !permission.granted && permission.canAskAgain) {
+    if (!visible) {
+      setLastScanned("");
+      lastScanRef.current = { value: "", time: 0 };
+      return;
+    }
+    if (permission && !permission.granted && permission.canAskAgain) {
       void requestPermission();
     }
   }, [visible, permission, requestPermission]);
+
+  useEffect(() => {
+    if (lastResult?.ok) {
+      Vibration.vibrate(40);
+    }
+  }, [lastResult?.id, lastResult?.ok]);
 
   const handleBarcodeScanned = ({ data }: { data: string }) => {
     if (isSubmitting || typeof data !== "string") return;
     const cleaned = data.trim();
     if (cleaned.length < 1) return;
     const now = Date.now();
-    if (lastScanRef.current.value === cleaned && now - lastScanRef.current.time < 2500) {
+    if (lastScanRef.current.value === cleaned && now - lastScanRef.current.time < 1000) {
       return;
     }
     lastScanRef.current = { value: cleaned, time: now };
@@ -73,15 +87,37 @@ export function QrAttendanceScannerModal({ visible, onClose, onScanned, isSubmit
             <CameraView
               style={StyleSheet.absoluteFill}
               facing="back"
+              autofocus="on"
               enableTorch={torch}
               barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-              onBarcodeScanned={handleBarcodeScanned}
+              onBarcodeScanned={isSubmitting ? undefined : handleBarcodeScanned}
             />
             <View style={styles.overlay}>
-              <View style={styles.scanFrame} />
-              <Text style={styles.scanHint}>
-                {isSubmitting ? `Marking: ${lastScanned.slice(0, 32)}…` : "Align student QR code inside the frame"}
-              </Text>
+              <View style={[styles.scanFrame, lastResult?.ok === false && styles.scanFrameError]} />
+              {isSubmitting ? (
+                <View style={styles.statusPill}>
+                  <ActivityIndicator size="small" color="#4ADE80" />
+                  <Text style={styles.scanHintText}>Marking: {lastScanned.slice(0, 24)}…</Text>
+                </View>
+              ) : lastResult ? (
+                <View style={[styles.resultBanner, lastResult.ok ? styles.resultOk : styles.resultErr]}>
+                  {lastResult.ok ? (
+                    <CheckCircle2 size={18} color="#4ADE80" />
+                  ) : (
+                    <AlertCircle size={18} color="#FCA5A5" />
+                  )}
+                  <Text style={styles.resultText} numberOfLines={2}>
+                    {lastResult.text}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.statusPill}>
+                  <Text style={styles.scanHintText}>Align student QR code inside the frame</Text>
+                </View>
+              )}
+              <TouchableOpacity style={styles.doneBtn} onPress={onClose}>
+                <Text style={styles.doneBtnText}>Done Scanning</Text>
+              </TouchableOpacity>
             </View>
           </View>
         )}
@@ -138,13 +174,57 @@ const styles = StyleSheet.create({
     borderColor: "#4ADE80",
     backgroundColor: "transparent",
   },
-  scanHint: {
+  scanFrameError: {
+    borderColor: "#F87171",
+  },
+  statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(5,11,20,0.82)",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: radii.full,
+  },
+  scanHintText: {
     color: colors.white,
     fontSize: 13.5,
     fontWeight: "700",
-    backgroundColor: "rgba(5,11,20,0.72)",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+  },
+  resultBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    maxWidth: "86%",
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+  },
+  resultOk: {
+    backgroundColor: "rgba(22,163,74,0.24)",
+    borderColor: "#4ADE80",
+  },
+  resultErr: {
+    backgroundColor: "rgba(220,38,38,0.26)",
+    borderColor: "#F87171",
+  },
+  resultText: {
+    color: colors.white,
+    fontSize: 13.5,
+    fontWeight: "800",
+    flexShrink: 1,
+  },
+  doneBtn: {
+    marginTop: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
     borderRadius: radii.full,
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  doneBtnText: {
+    color: colors.white,
+    fontSize: 13,
+    fontWeight: "700",
   },
 });

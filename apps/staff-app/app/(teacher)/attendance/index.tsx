@@ -19,20 +19,30 @@ export default function TeacherAttendanceHubScreen() {
   const [syncing, setSyncing] = useState(false);
   const [qrInput, setQrInput] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanResult, setScanResult] = useState<{ ok: boolean; text: string; id: number } | null>(null);
 
   const qrMut = useMutation({
     mutationFn: (payload?: string) => api.qrAttendanceCheckin((payload ?? qrInput).trim()),
     onSuccess: (res) => {
       setQrInput("");
-      setScannerOpen(false);
+      setScanResult({
+        ok: true,
+        text: `${res.student_name} (${res.admission_number}) — Marked Present`,
+        id: Date.now(),
+      });
       void qc.invalidateQueries({ queryKey: ["dashboard", "teacher"] });
-      Alert.alert("Marked Present!", `${res.student_name} (${res.admission_number}) checked in for ${res.attendance_date}.`);
+      if (!scannerOpen) {
+        Alert.alert("Marked Present!", `${res.student_name} (${res.admission_number}) checked in for ${res.attendance_date}.`);
+      }
     },
     onError: (e: unknown) => {
-      setScannerOpen(false);
       const errObj = e as { message?: string; details?: Array<{ field?: string; message?: string }> };
       const detailMsg = errObj?.details?.map((d) => `${d.field ?? "field"}: ${d.message ?? "invalid"}`).join("\n");
-      Alert.alert("Check-in Failed", detailMsg ? `${errObj.message}\n${detailMsg}` : (errObj?.message ?? "Could not mark attendance."));
+      const msg = detailMsg ? `${errObj.message}\n${detailMsg}` : (errObj?.message ?? "Could not mark attendance.");
+      setScanResult({ ok: false, text: msg, id: Date.now() });
+      if (!scannerOpen) {
+        Alert.alert("Check-in Failed", msg);
+      }
     },
   });
 
@@ -139,8 +149,12 @@ export default function TeacherAttendanceHubScreen() {
 
         <QrAttendanceScannerModal
           visible={scannerOpen}
-          onClose={() => setScannerOpen(false)}
+          onClose={() => {
+            setScannerOpen(false);
+            setScanResult(null);
+          }}
           isSubmitting={qrMut.isPending}
+          lastResult={scanResult}
           onScanned={(payload) => {
             setQrInput(payload);
             qrMut.mutate(payload);
