@@ -412,8 +412,8 @@ async def _deliver_free_for_dev_channels(
         for u in db.scalars(select(User).where(User.id.in_(user_ids), User.status == "active")).all()
     }
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        for item in notifications_payload:
+    async with httpx.AsyncClient(timeout=4.0) as client:
+        for item in notifications_payload[:25]:
             ser = item["serialized"]
             uid = item["user_id"]
 
@@ -487,16 +487,28 @@ def dispatch_notifications(
     dispatch_items: list[dict[str, Any]] = []
     user_ids: set[str] = set()
 
+    all_uids = list({uid for uid, _r, _s in recipients if uid})
+    prefs_by_uid: dict[str, NotificationPreference] = {}
+    if all_uids:
+        for p in db.scalars(
+            select(NotificationPreference).where(NotificationPreference.user_id.in_(all_uids))
+        ).all():
+            prefs_by_uid[p.user_id] = p
+
     for user_id, recipient_role, student_id in recipients:
         if not user_id or (user_id, student_id) in seen:
             continue
         seen.add((user_id, student_id))
         user_ids.add(user_id)
 
-        pref = get_or_create_preferences(db, user_id)
-        cat_ok = is_category_enabled(pref, category, severity)
-        if not cat_ok:
-            continue
+        pref = prefs_by_uid.get(user_id)
+        if pref is not None:
+            cat_ok = is_category_enabled(pref, category, severity)
+            if not cat_ok:
+                continue
+            push_allowed = pref.push_enabled or severity == "urgent"
+        else:
+            push_allowed = True
 
         notif = Notification(
             user_id=user_id,
@@ -520,7 +532,7 @@ def dispatch_notifications(
             {
                 "notif": notif,
                 "user_id": user_id,
-                "push_allowed": pref.push_enabled or severity == "urgent",
+                "push_allowed": push_allowed,
             }
         )
 

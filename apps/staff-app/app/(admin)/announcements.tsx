@@ -30,6 +30,7 @@ export default function AnnouncementsScreen() {
   const [body, setBody] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState("");
   const [priority, setPriority] = useState<"normal" | "important" | "urgent">("important");
+  const [formErr, setFormErr] = useState<string | null>(null);
   const [readSummary, setReadSummary] = useState<{ title: string; total: number; read: number; readers: string[] } | null>(null);
 
   const checkReads = async (id: string, annTitle: string) => {
@@ -60,13 +61,20 @@ export default function AnnouncementsScreen() {
       setTitle("");
       setBody("");
       setAttachmentUrl("");
+      setFormErr(null);
       Alert.alert("Broadcast Sent", `Notified ${res.notified_users} active user(s).`);
     },
-    onError: (e) => Alert.alert("Error", (e as Error).message),
+    onError: (e) => {
+      const msg = (e as Error).message || "Could not send announcement.";
+      setFormErr(msg);
+      Alert.alert("Error", msg);
+    },
   });
 
   const handleSend = () => {
+    setFormErr(null);
     if (!title.trim() || !body.trim()) {
+      setFormErr("Please enter both an announcement title and message.");
       Alert.alert("Missing Details", "Please enter both an announcement title and message.");
       return;
     }
@@ -204,6 +212,9 @@ export default function AnnouncementsScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
+              {formErr ? (
+                <Text style={{ color: palette.error, fontSize: 12.5, fontWeight: "700" }}>{formErr}</Text>
+              ) : null}
               <View style={{ flexDirection: "row", gap: 10, marginTop: 4 }}>
                 <PrimaryButton title="Cancel" variant="outline" onPress={() => setOpen(false)} style={{ flex: 1 }} />
                 <PrimaryButton title="Send Announcement" loading={postMut.isPending} onPress={handleSend} style={{ flex: 1 }} />
