@@ -23,6 +23,9 @@ from app.models import (
     HomeworkAssignment,
     HomeworkSubmission,
     Notification,
+    PracticeQuiz,
+    QuizAttempt,
+    QuizQuestion,
     StaffProfile,
     Student,
     StudentDoubt,
@@ -784,5 +787,141 @@ def list_audit_logs(
             }
             for a in rows
         ],
+        request,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Timed Practice Quizzes / MCQ Builder (Teacher / Admin)
+# ---------------------------------------------------------------------------
+
+class QuizQuestionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question_text: str = Field(min_length=3, max_length=1000)
+    options: list[str] = Field(min_length=2, max_length=6)
+    correct_index: int = Field(ge=0, le=5)
+    explanation: str = Field(default="", max_length=1000)
+
+
+class QuizCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    batch_id: str
+    subject_name: str = Field(min_length=2, max_length=80)
+    title: str = Field(min_length=3, max_length=180)
+    duration_minutes: int = Field(default=15, ge=1, le=180)
+    questions: list[QuizQuestionInput] = Field(min_length=1, max_length=50)
+
+
+@router.get("/staff/quizzes/manage")
+def manage_quizzes(
+    request: Request,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    stmt = (
+        select(PracticeQuiz, Batch)
+        .join(Batch, Batch.id == PracticeQuiz.batch_id)
+        .order_by(PracticeQuiz.created_at.desc())
+    )
+    if ctx.role_code == "teacher":
+        bids = _teacher_batch_ids(db, ctx.user.id)
+        if not bids:
+            return ok([], request)
+        stmt = stmt.where(PracticeQuiz.batch_id.in_(bids))
+
+    rows = db.execute(stmt.limit(40)).all()
+    q_counts = dict(
+        db.execute(select(QuizQuestion.quiz_id, func.count(QuizQuestion.id)).group_by(QuizQuestion.quiz_id)).all()
+    )
+    a_counts = dict(
+        db.execute(select(QuizAttempt.quiz_id, func.count(QuizAttempt.id)).group_by(QuizAttempt.quiz_id)).all()
+    )
+    return ok(
+        [
+            {
+                "id": q.id,
+                "batch_id": q.batch_id,
+                "batch_name": b.name,
+                "subject_name": q.subject_name,
+                "title": q.title,
+                "duration_minutes": q.duration_minutes,
+                "question_count": int(q_counts.get(q.id, 0)),
+                "attempt_count": int(a_counts.get(q.id, 0)),
+                "created_at": q.created_at.isoformat().replace("+00:00", "Z"),
+            }
+            for q, b in rows
+        ],
+        request,
+    )
+
+
+@router.post("/staff/quizzes", status_code=201)
+def create_quiz(
+    payload: QuizCreatePayload,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    ctx: AuthContext = Depends(require_roles("owner", "admin", "teacher")),
+    db: Session = Depends(get_db),
+):
+    batch = db.get(Batch, payload.batch_id)
+    if not batch:
+        raise AppError(404, "BATCH_NOT_FOUND", "Batch not found.")
+    if ctx.role_code == "teacher" and batch.id not in _teacher_batch_ids(db, ctx.user.id):
+        raise AppError(403, "BATCH_ACCESS_DENIED", "You can only create quizzes for your assigned batches.")
+
+    for idx, q_in in enumerate(payload.questions):
+        cleaned_opts = [opt.strip() for opt in q_in.options if opt.strip()]
+        if len(cleaned_opts) < 2:
+            raise AppError(422, "INVALID_OPTIONS", f"Question {idx + 1} needs at least 2 options.")
+        if q_in.correct_index >= len(cleaned_opts):
+            raise AppError(422, "INVALID_CORRECT_INDEX", f"Question {idx + 1} correct option index is out of range.")
+
+    quiz = PracticeQuiz(
+        batch_id=batch.id,
+        subject_name=payload.subject_name.strip(),
+        title=payload.title.strip(),
+        duration_minutes=payload.duration_minutes,
+        is_published=True,
+    )
+    db.add(quiz)
+    db.flush()
+
+    for q_in in payload.questions:
+        cleaned_opts = [opt.strip() for opt in q_in.options if opt.strip()]
+        db.add(
+            QuizQuestion(
+                quiz_id=quiz.id,
+                question_text=q_in.question_text.strip(),
+                options_json=cleaned_opts,
+                correct_index=q_in.correct_index,
+                explanation=q_in.explanation.strip(),
+            )
+        )
+
+    dispatch_notifications(
+        db,
+        title=f"New Timed MCQ Test: {quiz.subject_name}",
+        body=f"{ctx.user.full_name} published \"{quiz.title}\" ({quiz.duration_minutes} min, {len(payload.questions)} Qs) for {batch.name}.",
+        category="quiz",
+        severity="info",
+        recipients=resolve_batch_student_and_parent_users(db, batch.id),
+        sender_id=ctx.user.id,
+        sender_name=ctx.user.full_name,
+        sender_role=ctx.role_code,
+        batch_id=batch.id,
+        entity_type="quiz",
+        entity_id=quiz.id,
+        background_tasks=background_tasks,
+    )
+    write_audit(db, action="quiz.created", entity_type="practice_quiz", entity_id=quiz.id, actor=ctx.user, actor_role=ctx.role_code, request=request)
+    db.commit()
+    return ok(
+        {
+            "id": quiz.id,
+            "title": quiz.title,
+            "batch_name": batch.name,
+            "duration_minutes": quiz.duration_minutes,
+            "question_count": len(payload.questions),
+        },
         request,
     )

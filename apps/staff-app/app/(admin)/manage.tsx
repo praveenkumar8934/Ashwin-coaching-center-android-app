@@ -29,6 +29,7 @@ const ITEMS = [
   { title: "Homework & Grading", sub: "Assign batch homework, review & grade submissions", icon: FileText, href: "/staff-tools/homework", tone: colors.primaryLight, fg: colors.primary },
   { title: "Admin AI Assistant", sub: "Ask AI about attendance, fees, enquiries & daily metrics", icon: ShieldCheck, href: "/(admin)/ai-assistant", tone: colors.primaryLight, fg: colors.primary },
   { title: "Study Materials", sub: "Publish PDFs, worksheets & video lessons", icon: BookOpen, href: "/staff-tools/materials", tone: colors.secondaryLight, fg: colors.secondary },
+  { title: "Timed MCQ Quizzes", sub: "Publish timed online MCQ tests with instant auto-result", icon: CheckSquare, href: "/staff-tools/quizzes", tone: colors.primaryLight, fg: colors.primary },
   { title: "Student Doubts Inbox", sub: "Review and answer open student academic doubts", icon: HelpCircle, href: "/staff-tools/doubts", tone: colors.errorLight, fg: colors.error },
   { title: "Syllabus Tracker", sub: "Track chapter progress & mark completed topics", icon: CheckSquare, href: "/staff-tools/syllabus", tone: colors.successLight, fg: colors.success },
   { title: "Announcements & Notices", sub: "Broadcast notices & holiday alerts to all users", icon: Megaphone, href: "/(admin)/announcements", tone: colors.primaryLight, fg: colors.primary },

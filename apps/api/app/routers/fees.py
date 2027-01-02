@@ -6,10 +6,11 @@ import hmac
 import json
 import urllib.error
 import urllib.request
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request
+import jwt
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ from app.core.deps import AuthContext, get_auth_context, get_linked_children, re
 from app.core.exceptions import AppError
 from app.core.ids import new_uuid7
 from app.core.responses import ok
+from app.services.pdf_receipt import build_receipt_pdf
 from app.models import (
     Batch,
     FeeInvoice,
@@ -606,6 +608,79 @@ def get_receipt(
             "snapshot": receipt.snapshot_json,
         },
         request,
+    )
+
+
+@router.get("/api/v1/fees/receipts/{receipt_id}/pdf-link")
+def get_receipt_pdf_link(
+    receipt_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    receipt = db.get(Receipt, receipt_id)
+    if not receipt:
+        raise AppError(404, "RECEIPT_NOT_FOUND", "Receipt not found.")
+    _assert_fee_access(db, ctx, receipt.student_id)
+    settings = get_settings()
+    token = jwt.encode(
+        {
+            "sub": receipt.id,
+            "purpose": "receipt_pdf",
+            "exp": datetime.now(UTC) + timedelta(minutes=15),
+        },
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+    base_url = str(request.base_url).rstrip("/")
+    return ok(
+        {
+            "receipt_id": receipt.id,
+            "receipt_number": receipt.receipt_number,
+            "pdf_url": f"{base_url}/api/v1/fees/receipts/{receipt.id}/pdf?token={token}",
+        },
+        request,
+    )
+
+
+@router.get("/api/v1/fees/receipts/{receipt_id}/pdf")
+def download_receipt_pdf(
+    receipt_id: str,
+    request: Request,
+    token: str | None = Query(default=None),
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    receipt = db.get(Receipt, receipt_id)
+    if not receipt:
+        raise AppError(404, "RECEIPT_NOT_FOUND", "Receipt not found.")
+
+    settings = get_settings()
+    if token:
+        try:
+            payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+        except jwt.PyJWTError as exc:
+            raise AppError(401, "INVALID_RECEIPT_TOKEN", "Receipt link expired or invalid.") from exc
+        if payload.get("purpose") != "receipt_pdf" or payload.get("sub") != receipt_id:
+            raise AppError(403, "FORBIDDEN", "Receipt token mismatch.")
+    elif authorization and authorization.lower().startswith("bearer "):
+        ctx = get_auth_context(authorization=authorization, db=db)
+        _assert_fee_access(db, ctx, receipt.student_id)
+    else:
+        raise AppError(401, "AUTH_REQUIRED", "Authentication or receipt token required.")
+
+    pdf_bytes = build_receipt_pdf(
+        receipt_number=receipt.receipt_number,
+        amount_paise=receipt.amount_paise,
+        payment_mode=receipt.payment_mode,
+        status=receipt.status,
+        issued_at=receipt.issued_at.isoformat().replace("+00:00", "Z"),
+        snapshot=receipt.snapshot_json or {},
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{receipt.receipt_number}.pdf"'},
     )
 
 

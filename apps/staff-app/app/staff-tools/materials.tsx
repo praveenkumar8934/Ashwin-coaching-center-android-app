@@ -2,8 +2,9 @@ import React, { useState } from "react";
 import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Plus } from "lucide-react-native";
+import { ArrowLeft, Plus, Upload } from "lucide-react-native";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
 import { colors, radii, spacing} from "@/theme/tokens";
@@ -19,6 +20,30 @@ export default function ManageMaterialsScreen() {
   const [desc, setDesc] = useState("");
   const [type, setType] = useState<"pdf" | "video" | "worksheet" | "syllabus">("pdf");
   const [url, setUrl] = useState("https://");
+  const [uploading, setUploading] = useState(false);
+
+  const pickAndUploadFile = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+    if (res.canceled || !res.assets[0]) return;
+    const asset = res.assets[0];
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", {
+        uri: asset.uri,
+        name: asset.fileName ?? `material-${Date.now()}.jpg`,
+        type: asset.mimeType ?? "image/jpeg",
+      } as unknown as Blob);
+      const uploaded = await api.uploadFile(formData, "materials");
+      setUrl(uploaded.url);
+      if (type === "video") setType("worksheet");
+      Alert.alert("Uploaded", "File uploaded to Cloudflare R2!");
+    } catch (e) {
+      Alert.alert("Upload Failed", (e as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const { data: batches } = useQuery({ queryKey: ["batches"], queryFn: api.listBatches });
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({ queryKey: ["manage-materials"], queryFn: api.manageMaterials });
@@ -86,6 +111,10 @@ export default function ManageMaterialsScreen() {
             <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Subject" placeholderTextColor={palette.textMuted} value={subject} onChangeText={setSubject} />
             <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Material title" placeholderTextColor={palette.textMuted} value={title} onChangeText={setTitle} />
             <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Resource URL (PDF / Drive / Video)" placeholderTextColor={palette.textMuted} value={url} onChangeText={setUrl} />
+            <TouchableOpacity style={[styles.uploadBtn, { borderColor: palette.border, backgroundColor: palette.surfaceAlt }]} onPress={() => void pickAndUploadFile()} disabled={uploading}>
+              <Upload size={15} color={palette.primary} />
+              <Text style={[styles.chipText, { color: palette.primary }]}>{uploading ? "Uploading to R2…" : "Upload Photo / Worksheet (R2)"}</Text>
+            </TouchableOpacity>
             <View style={{ flexDirection: "row", gap: 6 }}>
               {(["pdf", "worksheet", "video", "syllabus"] as const).map((t) => (
                 <TouchableOpacity key={t} style={[styles.chip, { backgroundColor: palette.surfaceAlt }, type === t && { backgroundColor: palette.primary }]} onPress={() => setType(t)}>
@@ -119,5 +148,6 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: radii.full, backgroundColor: colors.surfaceAlt },
   chipActive: { backgroundColor: colors.primary },
   chipText: { fontSize: 11, fontWeight: "700", color: colors.textPrimary },
+  uploadBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 42, borderWidth: 1.5, borderRadius: radii.md, borderStyle: "dashed" },
   input: { height: 46, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 12, color: colors.textPrimary },
 });

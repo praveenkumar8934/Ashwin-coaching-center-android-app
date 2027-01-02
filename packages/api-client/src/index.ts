@@ -702,6 +702,41 @@ export function createCoachingApiClient(config: ApiClientConfig) {
 
     listAuditLogs: () => unwrap<AuditLogItem[]>(client.get("/api/v1/audit-logs")),
 
+    manageQuizzes: () =>
+      unwrap<
+        Array<{
+          id: string;
+          batch_id: string;
+          batch_name: string;
+          subject_name: string;
+          title: string;
+          duration_minutes: number;
+          question_count: number;
+          attempt_count: number;
+          created_at: string;
+        }>
+      >(client.get("/api/v1/staff/quizzes/manage")),
+    createQuiz: (payload: {
+      batch_id: string;
+      subject_name: string;
+      title: string;
+      duration_minutes: number;
+      questions: Array<{
+        question_text: string;
+        options: string[];
+        correct_index: number;
+        explanation?: string;
+      }>;
+    }) =>
+      unwrap<{ id: string; title: string; batch_name: string; duration_minutes: number; question_count: number }>(
+        client.post("/api/v1/staff/quizzes", payload)
+      ),
+
+    getReceiptPdfLink: (receiptId: string) =>
+      unwrap<{ receipt_id: string; receipt_number: string; pdf_url: string }>(
+        client.get(`/api/v1/fees/receipts/${receiptId}/pdf-link`)
+      ),
+
     chatWithAiAssistant: (payload: { message: string; history?: AiAssistantMessage[] }) =>
       unwrap<AiAssistantReply>(client.post("/api/v1/student/ai-assistant/chat", payload)),
 

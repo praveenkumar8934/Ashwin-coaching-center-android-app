@@ -27,7 +27,8 @@ export default function StudentHomeworkScreen() {
   const [subjectFilter, setSubjectFilter] = useState<string>("all");
   const [selectedHw, setSelectedHw] = useState<StudentHomeworkItem | null>(null);
   const [answerText, setAnswerText] = useState("");
-  const [attachmentName, setAttachmentName] = useState<string | null>(null);
+  const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ["student-homework", studentId],
@@ -37,8 +38,8 @@ export default function StudentHomeworkScreen() {
 
   const submitMut = useMutation({
     mutationFn: () => {
-      const fullAnswer = attachmentName
-        ? `${answerText.trim()}\n[Attached file: ${attachmentName}]`
+      const fullAnswer = attachmentUrl
+        ? `${answerText.trim()}\n[Attachment: ${attachmentUrl}]`
         : answerText.trim();
       return api.submitHomework(selectedHw!.id, fullAnswer);
     },
@@ -47,7 +48,7 @@ export default function StudentHomeworkScreen() {
       void qc.invalidateQueries({ queryKey: ["dashboard", "student"] });
       setSelectedHw(null);
       setAnswerText("");
-      setAttachmentName(null);
+      setAttachmentUrl(null);
       Alert.alert("Homework Submitted", "Your answer has been saved and sent to your teacher.");
     },
     onError: (e) => Alert.alert("Error", (e as Error).message),
@@ -56,10 +57,22 @@ export default function StudentHomeworkScreen() {
   const pickAttachment = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      quality: 0.7,
+      quality: 0.75,
     });
-    if (!res.canceled && res.assets[0]) {
-      setAttachmentName(res.assets[0].fileName ?? "homework-photo.jpg");
+    if (res.canceled || !res.assets[0]) return;
+    const asset = res.assets[0];
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      const filename = asset.fileName ?? `homework-${Date.now()}.jpg`;
+      const mime = asset.mimeType ?? "image/jpeg";
+      formData.append("file", { uri: asset.uri, name: filename, type: mime } as unknown as Blob);
+      const uploaded = await api.uploadFile(formData, "homework");
+      setAttachmentUrl(uploaded.url);
+    } catch (e) {
+      Alert.alert("Upload Failed", (e as Error).message);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -197,10 +210,10 @@ export default function StudentHomeworkScreen() {
               value={answerText}
               onChangeText={setAnswerText}
             />
-            <TouchableOpacity style={styles.attachBtn} onPress={() => { void pickAttachment(); }}>
+            <TouchableOpacity style={styles.attachBtn} onPress={() => { void pickAttachment(); }} disabled={uploading}>
               <Paperclip size={15} color={colors.secondary} />
               <Text style={styles.attachBtnText}>
-                {attachmentName ? `Attached: ${attachmentName}` : "Attach Photo / Worksheet"}
+                {uploading ? "Uploading to R2…" : attachmentUrl ? "Photo Uploaded (R2) ✓" : "Attach Photo / Worksheet (R2)"}
               </Text>
             </TouchableOpacity>
             <View style={{ flexDirection: "row", gap: 10 }}>

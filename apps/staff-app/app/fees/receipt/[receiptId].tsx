@@ -1,5 +1,5 @@
-import React from "react";
-import { Linking, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useState } from "react";
+import { Alert, Linking, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -26,9 +26,31 @@ export default function DigitalReceiptScreen() {
     return `${s.institute_name}\nOfficial Fee Receipt: ${data.receipt_number}\nStudent: ${s.student_name} (${s.admission_number})\nPeriod: ${s.period_label}\nAmount Paid: ${formatINR(data.amount_paise)}\nMode: ${data.payment_mode.toUpperCase()}\nDate: ${formatDateIST(data.issued_at)}`;
   };
 
+  const [pdfLoading, setPdfLoading] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    if (!receiptId) return;
+    setPdfLoading(true);
+    try {
+      const res = await api.getReceiptPdfLink(receiptId);
+      await Linking.openURL(res.pdf_url);
+    } catch (e) {
+      Alert.alert("PDF Error", (e as Error).message);
+    } finally {
+      setPdfLoading(false);
+    }
+  };
+
   const handleShare = async () => {
     if (!data) return;
-    await Share.share({ message: buildMessage() });
+    let pdfLine = "";
+    try {
+      const res = await api.getReceiptPdfLink(receiptId);
+      pdfLine = `\nPDF Receipt: ${res.pdf_url}`;
+    } catch {
+      // Fallback to text-only share
+    }
+    await Share.share({ message: `${buildMessage()}${pdfLine}` });
   };
 
   const handleWhatsApp = () => {
@@ -87,9 +109,10 @@ export default function DigitalReceiptScreen() {
             </View>
 
             <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
-              <PrimaryButton title="Share Receipt" variant="outline" onPress={handleShare} style={{ flex: 1 }} />
-              <PrimaryButton title="Send WhatsApp" onPress={handleWhatsApp} style={{ flex: 1, backgroundColor: "#16A34A" }} />
+              <PrimaryButton title="Download PDF" loading={pdfLoading} onPress={handleDownloadPdf} style={{ flex: 1 }} />
+              <PrimaryButton title="Share PDF" variant="outline" onPress={handleShare} style={{ flex: 1 }} />
             </View>
+            <PrimaryButton title="Send on WhatsApp" onPress={handleWhatsApp} style={{ backgroundColor: "#16A34A" }} />
           </Card>
         ) : null}
       </ScrollView>

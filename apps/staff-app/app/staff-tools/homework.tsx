@@ -2,8 +2,9 @@ import React, { useState } from "react";
 import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, Plus } from "lucide-react-native";
+import { ArrowLeft, CheckCircle2, Plus, Upload } from "lucide-react-native";
 import type { HomeworkSubmissionItem } from "@coachingos/shared-types";
 import { api } from "@/services/api";
 import { Badge, Card, EmptyState, ErrorState, PrimaryButton, SkeletonBox } from "@/components/ui/Primitives";
@@ -18,6 +19,8 @@ export default function ManageHomeworkScreen() {
   const [subject, setSubject] = useState("Physics");
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState(new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10));
+  const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const [reviewHwId, setReviewHwId] = useState<string | null>(null);
   const [gradeSub, setGradeSub] = useState<HomeworkSubmissionItem | null>(null);
@@ -33,14 +36,42 @@ export default function ManageHomeworkScreen() {
   });
 
   const createMut = useMutation({
-    mutationFn: () => api.createHomework({ batch_id: batchId || (batches?.[0]?.id ?? ""), subject_name: subject, title, due_date: dueDate }),
+    mutationFn: () =>
+      api.createHomework({
+        batch_id: batchId || (batches?.[0]?.id ?? ""),
+        subject_name: subject,
+        title: attachmentUrl ? `${title.trim()} (${attachmentUrl})` : title.trim(),
+        due_date: dueDate,
+      }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["manage-homework"] });
       setCreateOpen(false);
       setTitle("");
+      setAttachmentUrl(null);
     },
     onError: (e) => Alert.alert("Error", (e as Error).message),
   });
+
+  const pickAndUploadHw = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+    if (res.canceled || !res.assets[0]) return;
+    const asset = res.assets[0];
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", {
+        uri: asset.uri,
+        name: asset.fileName ?? `hw-${Date.now()}.jpg`,
+        type: asset.mimeType ?? "image/jpeg",
+      } as unknown as Blob);
+      const uploaded = await api.uploadFile(formData, "homework");
+      setAttachmentUrl(uploaded.url);
+    } catch (e) {
+      Alert.alert("Upload Failed", (e as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const gradeMut = useMutation({
     mutationFn: () => api.gradeHomeworkSubmission(gradeSub!.id, { score: Number(score) || 0, feedback }),
@@ -101,6 +132,10 @@ export default function ManageHomeworkScreen() {
             <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Subject" placeholderTextColor={palette.textMuted} value={subject} onChangeText={setSubject} />
             <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Homework title" placeholderTextColor={palette.textMuted} value={title} onChangeText={setTitle} />
             <TextInput style={[styles.input, { borderColor: palette.border, color: palette.textPrimary, backgroundColor: palette.surfaceAlt }]} placeholder="Due date (YYYY-MM-DD)" placeholderTextColor={palette.textMuted} value={dueDate} onChangeText={setDueDate} />
+            <TouchableOpacity style={[styles.uploadBtn, { borderColor: palette.border, backgroundColor: palette.surfaceAlt }]} onPress={() => void pickAndUploadHw()} disabled={uploading}>
+              <Upload size={15} color={palette.primary} />
+              <Text style={[styles.chipText, { color: palette.primary }]}>{uploading ? "Uploading…" : attachmentUrl ? "Photo Attached (R2) ✓" : "Attach Homework Photo (R2)"}</Text>
+            </TouchableOpacity>
             <View style={{ flexDirection: "row", gap: 10 }}>
               <PrimaryButton title="Cancel" variant="outline" onPress={() => setCreateOpen(false)} style={{ flex: 1 }} />
               <PrimaryButton title="Assign" loading={createMut.isPending} onPress={() => createMut.mutate()} style={{ flex: 1 }} />
@@ -173,6 +208,7 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: radii.full, backgroundColor: colors.surfaceAlt },
   chipActive: { backgroundColor: colors.primary },
   chipText: { fontSize: 12, fontWeight: "700", color: colors.textPrimary },
+  uploadBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 42, borderWidth: 1.5, borderRadius: radii.md, borderStyle: "dashed" },
   input: { height: 46, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 12, color: colors.textPrimary },
   subCard: { padding: 12, borderRadius: radii.md, backgroundColor: colors.surfaceAlt, gap: 6 },
   ans: { fontSize: 13, color: colors.textPrimary },

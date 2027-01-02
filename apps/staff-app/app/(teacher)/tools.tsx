@@ -33,6 +33,14 @@ const TEACHER_TOOLS = [
     fg: "#92400E",
   },
   {
+    title: "Timed MCQ Quizzes",
+    sub: "Publish timed online MCQ tests with instant auto-result",
+    icon: CheckSquare,
+    href: "/staff-tools/quizzes",
+    tone: colors.primaryLight,
+    fg: colors.primary,
+  },
+  {
     title: "Student Doubts Inbox",
     sub: "Resolve open student questions across your batches",
     icon: HelpCircle,
