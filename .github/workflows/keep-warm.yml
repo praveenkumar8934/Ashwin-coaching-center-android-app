@@ -11,4 +11,4 @@ jobs:
     steps:
       - name: Ping Ashwin Coaching API health
         run: |
-          curl -fsS --max-time 15 "https://ashwin-coaching-api.vercel.app/api/v1/public/site-data" > /dev/null
+          curl -fsS --max-time 30 --retry 2 --retry-delay 3 --retry-all-errors "https://ashwin-coaching-api.vercel.app/api/v1/health" > /dev/null
