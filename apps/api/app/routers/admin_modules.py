@@ -18,6 +18,7 @@ from app.core.exceptions import AppError
 from app.core.ids import new_uuid7
 from app.core.responses import ok
 from app.core.security import hash_password, normalize_indian_phone
+from app.services.notifications import dispatch_notifications
 from app.models import (
     AcademicEvent,
     AuditLog,
@@ -464,24 +465,49 @@ def attendance_shortage_report(
 @router.post("/attendance/notify-absent")
 def notify_absent_parents(
     request: Request,
+    background_tasks: BackgroundTasks,
     ctx: AuthContext = Depends(require_roles("owner", "admin")),
     db: Session = Depends(get_db),
 ):
     today = date.today()
     absent_rows = db.scalars(select(StudentAttendance).where(StudentAttendance.attendance_date == today, StudentAttendance.status == "absent")).all()
     notified = 0
+    absent_contacts: list[dict[str, str]] = []
     for row in absent_rows:
         st = db.get(Student, row.student_id)
         if not st:
             continue
         guardians = db.scalars(select(Guardian).join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id).where(StudentGuardian.student_id == st.id)).all()
+        recipients = [(g.user_id, "parent", st.id) for g in guardians if g.user_id]
+        if recipients:
+            created = dispatch_notifications(
+                db,
+                title="Absence Alert",
+                body=f"{st.full_name} was marked absent today ({today.isoformat()}).",
+                category="attendance",
+                severity="warning",
+                recipients=recipients,
+                sender_id=ctx.user.id,
+                sender_name=ctx.user.full_name,
+                sender_role=ctx.role_code,
+                batch_id=st.batch_id,
+                entity_type="student",
+                entity_id=st.id,
+                background_tasks=background_tasks,
+            )
+            notified += len(created)
         for g in guardians:
-            if not g.user_id:
-                continue
-            db.add(Notification(user_id=g.user_id, title="Absence Alert", body=f"{st.full_name} was marked absent today ({today.isoformat()}).", category="attendance", severity="warning", entity_type="student", entity_id=st.id))
-            notified += 1
+            if g.phone:
+                absent_contacts.append(
+                    {
+                        "student_name": st.full_name,
+                        "parent_name": g.full_name,
+                        "parent_phone": g.phone,
+                        "whatsapp_text": f"Namaste {g.full_name}, {st.full_name} was marked ABSENT today ({today.isoformat()}) at Ashwin Coaching Center.",
+                    }
+                )
     db.commit()
-    return ok({"notified_count": notified}, request)
+    return ok({"notified_count": notified, "absent_contacts": absent_contacts}, request)
 
 
 # ---------------------------------------------------------------------------
@@ -577,20 +603,70 @@ def assign_batch_fee(
 @router.post("/fees/send-reminders")
 def send_fee_due_reminders(
     request: Request,
+    background_tasks: BackgroundTasks,
+    due_within_days: int = Query(default=3, ge=0, le=365),
+    only_due_soon: bool = Query(default=False),
     ctx: AuthContext = Depends(require_roles("owner", "admin", "accountant")),
     db: Session = Depends(get_db),
 ):
-    invs = db.scalars(select(FeeInvoice).where(FeeInvoice.balance_paise > 0, FeeInvoice.status.in_(["issued", "partially_paid", "overdue"]))).all()
+    cutoff = date.today() + timedelta(days=due_within_days)
+    stmt = select(FeeInvoice).where(
+        FeeInvoice.balance_paise > 0,
+        FeeInvoice.status.in_(["issued", "partially_paid", "overdue"]),
+    )
+    if only_due_soon:
+        stmt = stmt.where(FeeInvoice.due_date <= cutoff)
+    invs = db.scalars(stmt).all()
     sent = 0
+    due_contacts: list[dict[str, object]] = []
     for inv in invs:
         st = db.get(Student, inv.student_id)
         if not st:
             continue
+        guardians = db.scalars(
+            select(Guardian)
+            .join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id)
+            .where(StudentGuardian.student_id == st.id)
+        ).all()
+        recipients: list[tuple[str, str, str | None]] = []
         if st.user_id:
-            db.add(Notification(user_id=st.user_id, title="Fee Payment Reminder", body=f"Pending fee of ₹{inv.balance_paise // 100} for {inv.period_label} (Due {inv.due_date.isoformat()}).", category="fee", severity="warning", entity_type="fee_invoice", entity_id=inv.id))
-            sent += 1
+            recipients.append((st.user_id, "student", st.id))
+        for g in guardians:
+            if g.user_id:
+                recipients.append((g.user_id, "parent", st.id))
+        if recipients:
+            created = dispatch_notifications(
+                db,
+                title=f"Fee Payment Reminder ({inv.period_label})",
+                body=f"Pending fee of ₹{inv.balance_paise // 100:,} for {st.full_name} (Due {inv.due_date.isoformat()}).",
+                category="fee_reminder",
+                severity="warning",
+                recipients=recipients,
+                sender_id=ctx.user.id,
+                sender_name=ctx.user.full_name,
+                sender_role=ctx.role_code,
+                batch_id=st.batch_id,
+                entity_type="fee_invoice",
+                entity_id=inv.id,
+                background_tasks=background_tasks,
+            )
+            sent += len(created)
+        phone = next((g.phone for g in guardians if g.phone), None)
+        if not phone and st.user_id:
+            st_user = db.get(User, st.user_id)
+            phone = st_user.phone if st_user else None
+        if phone:
+            due_contacts.append(
+                {
+                    "student_name": st.full_name,
+                    "parent_phone": phone,
+                    "amount_inr": inv.balance_paise // 100,
+                    "due_date": inv.due_date.isoformat(),
+                    "whatsapp_text": f"Namaste, fee of Rs.{inv.balance_paise // 100} ({inv.period_label}) for {st.full_name} is due on {inv.due_date.isoformat()}. Please pay at your earliest convenience. - Ashwin Coaching Center",
+                }
+            )
     db.commit()
-    return ok({"reminders_sent": sent}, request)
+    return ok({"reminders_sent": sent, "due_contacts": due_contacts}, request)
 
 
 @router.post("/fees/refund")

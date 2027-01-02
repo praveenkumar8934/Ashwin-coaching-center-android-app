@@ -201,6 +201,12 @@ export default function StudentDashboardScreen() {
     enabled: !isExploreMode,
   });
 
+  const { data: examToppers } = useQuery({
+    queryKey: ["exam-toppers"],
+    queryFn: () => api.getExamToppers(),
+    enabled: !isExploreMode,
+  });
+
   const nextEvent = (events ?? []).find((e) => e.event_date >= new Date().toISOString().slice(0, 10));
   const daysUntilNextEvent = nextEvent
     ? Math.max(0, Math.ceil((new Date(nextEvent.event_date).getTime() - Date.now()) / 86400000))
@@ -372,6 +378,32 @@ export default function StudentDashboardScreen() {
                     ))}
                   </ScrollView>
                 </View>
+              ) : null}
+
+              {examToppers && examToppers.toppers.length > 0 ? (
+                <Card style={{ gap: 8, marginBottom: 8 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Exam Toppers · Merit Board</Text>
+                      <Text style={[styles.rowSub, { color: palette.textSecondary }]} numberOfLines={1}>
+                        {examToppers.exam_title} ({examToppers.subject_name})
+                      </Text>
+                    </View>
+                    <Badge label={examToppers.batch_name} tone="navy" />
+                  </View>
+                  {examToppers.toppers.map((tp, idx) => (
+                    <View key={tp.student_id} style={[styles.row, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border }]}>
+                      <Badge label={`#${tp.rank}`} tone={tp.rank === 1 ? "amber" : tp.rank === 2 ? "blue" : "green"} />
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{tp.student_name}</Text>
+                        <Text style={[styles.rowSub, { color: palette.textSecondary }]}>
+                          {tp.marks_obtained} / {examToppers.max_marks}
+                        </Text>
+                      </View>
+                      <Badge label={`${tp.percentage}%`} tone="green" />
+                    </View>
+                  ))}
+                </Card>
               ) : null}
 
               {starStudents && starStudents.length > 0 ? (

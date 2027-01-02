@@ -1,5 +1,5 @@
 import React from "react";
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -16,7 +16,25 @@ export default function AdminClassesHub() {
 
   const notifyAbsentMut = useMutation({
     mutationFn: api.notifyAbsentParents,
-    onSuccess: (res) => Alert.alert("Absent Alerts Sent", `Notified ${res.notified_count} parent(s) about today's absences.`),
+    onSuccess: (res) => {
+      const first = res.absent_contacts?.[0];
+      if (first?.parent_phone) {
+        const cleanPhone = first.parent_phone.replace(/[^\d]/g, "");
+        Alert.alert(
+          "Absent Alerts Sent",
+          `Sent push alerts to ${res.notified_count} parent(s). You can also send WhatsApp to ${first.student_name}'s parent.`,
+          [
+            { text: "OK" },
+            {
+              text: "WhatsApp Parent",
+              onPress: () => void Linking.openURL(`https://wa.me/${cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone}?text=${encodeURIComponent(first.whatsapp_text)}`),
+            },
+          ]
+        );
+      } else {
+        Alert.alert("Absent Alerts Sent", `Notified ${res.notified_count} parent(s) about today's absences.`);
+      }
+    },
     onError: (e) => Alert.alert("Error", (e as Error).message),
   });
 

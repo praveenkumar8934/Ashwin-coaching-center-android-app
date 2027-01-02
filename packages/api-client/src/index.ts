@@ -766,7 +766,11 @@ export function createCoachingApiClient(config: ApiClientConfig) {
       unwrap<Array<{ student_id: string; full_name: string; admission_number: string; grade_name: string; attendance_pct: number; present: number; total: number }>>(
         client.get("/api/v1/admin/attendance/shortage", { params: { threshold } })
       ),
-    notifyAbsentParents: () => unwrap<{ notified_count: number }>(client.post("/api/v1/admin/attendance/notify-absent")),
+    notifyAbsentParents: () =>
+      unwrap<{
+        notified_count: number;
+        absent_contacts?: Array<{ student_name: string; parent_name: string; parent_phone: string; whatsapp_text: string }>;
+      }>(client.post("/api/v1/admin/attendance/notify-absent")),
 
     listFeeStructures: () =>
       unwrap<Array<{ id: string; title: string; grade_name: string; batch_id: string | null; frequency: string; amount_paise: number; late_fee_paise: number; discount_paise: number }>>(
@@ -777,7 +781,21 @@ export function createCoachingApiClient(config: ApiClientConfig) {
     deleteFeeStructure: (id: string) => unwrap<{ deleted: boolean }>(client.delete(`/api/v1/admin/fee-structures/${id}`)),
     assignBatchFee: (payload: { batch_id: string; period_label: string; due_date: string; amount_paise: number; discount_paise?: number }) =>
       unwrap<{ invoices_created: number }>(client.post("/api/v1/admin/fees/assign-batch", payload)),
-    sendFeeDueReminders: () => unwrap<{ reminders_sent: number }>(client.post("/api/v1/admin/fees/send-reminders")),
+    sendFeeDueReminders: (dueWithinDays = 3, onlyDueSoon = false) =>
+      unwrap<{
+        reminders_sent: number;
+        due_contacts?: Array<{ student_name: string; parent_phone: string; amount_inr: number; due_date: string; whatsapp_text: string }>;
+      }>(client.post("/api/v1/admin/fees/send-reminders", undefined, { params: { due_within_days: dueWithinDays, only_due_soon: onlyDueSoon } })),
+
+    getExamToppers: (batchId?: string) =>
+      unwrap<{
+        exam_id: string;
+        exam_title: string;
+        subject_name: string;
+        batch_name: string;
+        max_marks: number;
+        toppers: Array<{ rank: number; student_id: string; student_name: string; marks_obtained: number; percentage: number }>;
+      } | null>(client.get("/api/v1/exams/toppers", { params: batchId ? { batch_id: batchId } : undefined })),
     refundPayment: (payload: { payment_id: string; reason: string }) =>
       unwrap<{ refunded: boolean; payment_id: string }>(client.post("/api/v1/admin/fees/refund", payload)),
 

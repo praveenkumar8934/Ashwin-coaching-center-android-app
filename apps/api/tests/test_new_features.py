@@ -143,3 +143,54 @@ def test_shareable_pdf_fee_receipt_generation_and_token_security(client: TestCli
 
     bad_res = client.get(f"/api/v1/fees/receipts/{receipt_id}/pdf", params={"token": "invalid.token.here"})
     assert bad_res.status_code == 401
+
+
+def test_fee_due_reminders_absent_alerts_and_exam_toppers(client: TestClient):
+    ah = _login_headers(client, "9820010002", "nf-admin-2")
+    th = _login_headers(client, "9820010005", "nf-teacher-2")
+    sh = _login_headers(client, "9820010006", "nf-student-3")
+
+    st_dash = client.get("/api/v1/dashboard/student", headers=sh).json()["data"]
+    student_id = st_dash["student_id"]
+    batch_id = client.get("/api/v1/batches", headers=th).json()["data"][0]["id"]
+
+    # Verify reminder dispatch + due_contacts on existing unpaid invoices
+    from datetime import date, timedelta
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    rem = client.post("/api/v1/admin/fees/send-reminders", headers=ah, params={"due_within_days": 365, "only_due_soon": False})
+    assert rem.status_code == 200, rem.text
+    assert rem.json()["data"]["reminders_sent"] >= 1
+    assert len(rem.json()["data"]["due_contacts"]) >= 1
+
+    # Verify absent alert endpoint returns cleanly
+    abs_res = client.post("/api/v1/admin/attendance/notify-absent", headers=ah)
+    assert abs_res.status_code == 200, abs_res.text
+    assert "notified_count" in abs_res.json()["data"]
+    assert "absent_contacts" in abs_res.json()["data"]
+
+    # Create exam, enter marks, publish, and verify /exams/toppers
+    ex = client.post(
+        "/api/v1/exams",
+        headers=th,
+        json={"batch_id": batch_id, "subject_name": "Maths", "title": "Unit Test 1", "exam_date": tomorrow, "max_marks": 100},
+    )
+    assert ex.status_code == 201, ex.text
+    exam_id = ex.json()["data"]["id"]
+
+    save_m = client.put(
+        f"/api/v1/exams/{exam_id}/marks",
+        headers=th,
+        json={"entries": [{"student_id": student_id, "marks_obtained": 94, "is_absent": False}]},
+    )
+    assert save_m.status_code == 200, save_m.text
+
+    pub = client.post(f"/api/v1/exams/{exam_id}/publish", headers=ah)
+    assert pub.status_code == 200, pub.text
+
+    top = client.get("/api/v1/exams/toppers", headers=sh)
+    assert top.status_code == 200, top.text
+    top_data = top.json()["data"]
+    assert top_data is not None
+    assert top_data["exam_id"] == exam_id
+    assert top_data["toppers"][0]["rank"] == 1
+    assert top_data["toppers"][0]["marks_obtained"] == 94.0

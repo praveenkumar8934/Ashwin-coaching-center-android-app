@@ -885,3 +885,69 @@ def submit_faculty_rating(
     db.add(fr)
     db.commit()
     return ok({"id": fr.id, "submitted": True}, request)
+
+
+@router.get("/exams/toppers")
+def get_exam_toppers(
+    request: Request,
+    batch_id: str | None = Query(default=None),
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+):
+    target_batch_id = batch_id
+    if ctx.role_code == "student":
+        st = db.scalar(select(Student).where(Student.user_id == ctx.user.id))
+        if not st or not st.batch_id:
+            return ok(None, request)
+        target_batch_id = st.batch_id
+    elif ctx.role_code == "parent":
+        children = get_linked_children(db, ctx.user.id)
+        if not children:
+            return ok(None, request)
+        target_batch_id = next((c.batch_id for c in children if c.batch_id), None)
+        if not target_batch_id:
+            return ok(None, request)
+
+    exam_stmt = select(Exam, Batch).join(Batch, Batch.id == Exam.batch_id).where(Exam.status == "published").order_by(Exam.exam_date.desc())
+    if target_batch_id:
+        exam_stmt = exam_stmt.where(Exam.batch_id == target_batch_id)
+    row = db.execute(exam_stmt.limit(1)).first()
+    if not row:
+        return ok(None, request)
+    exam, batch = row
+
+    results = db.execute(
+        select(ExamResult, Student)
+        .join(Student, Student.id == ExamResult.student_id)
+        .where(
+            ExamResult.exam_id == exam.id,
+            ExamResult.is_absent.is_(False),
+            ExamResult.marks_obtained.is_not(None),
+        )
+        .order_by(ExamResult.marks_obtained.desc())
+        .limit(3)
+    ).all()
+    if not results:
+        return ok(None, request)
+
+    max_m = float(exam.max_marks) if exam.max_marks else 100.0
+    return ok(
+        {
+            "exam_id": exam.id,
+            "exam_title": exam.title,
+            "subject_name": exam.subject_name,
+            "batch_name": batch.name,
+            "max_marks": max_m,
+            "toppers": [
+                {
+                    "rank": idx + 1,
+                    "student_id": st.id,
+                    "student_name": st.full_name,
+                    "marks_obtained": float(er.marks_obtained or 0),
+                    "percentage": round((float(er.marks_obtained or 0) / max_m) * 100, 1) if max_m > 0 else 0.0,
+                }
+                for idx, (er, st) in enumerate(results)
+            ],
+        },
+        request,
+    )

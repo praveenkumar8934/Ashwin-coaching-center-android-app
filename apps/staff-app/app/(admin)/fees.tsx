@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Linking, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -89,8 +89,26 @@ export default function AdminFeesReportScreen() {
   });
 
   const reminderMut = useMutation({
-    mutationFn: api.sendFeeDueReminders,
-    onSuccess: (res) => Alert.alert("Reminders Sent", `Sent fee due alerts to ${res.reminders_sent} student(s).`),
+    mutationFn: () => api.sendFeeDueReminders(3, false),
+    onSuccess: (res) => {
+      const first = res.due_contacts?.[0];
+      if (first?.parent_phone) {
+        const cleanPhone = first.parent_phone.replace(/[^\d]/g, "");
+        Alert.alert(
+          "Reminders Sent",
+          `Sent push/email reminders to ${res.reminders_sent} recipient(s).`,
+          [
+            { text: "OK" },
+            {
+              text: "WhatsApp First Due",
+              onPress: () => void Linking.openURL(`https://wa.me/${cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone}?text=${encodeURIComponent(first.whatsapp_text)}`),
+            },
+          ]
+        );
+      } else {
+        Alert.alert("Reminders Sent", `Sent fee due alerts to ${res.reminders_sent} student(s).`);
+      }
+    },
     onError: (e) => Alert.alert("Error", (e as Error).message),
   });
 
